@@ -635,7 +635,7 @@ app.post('/api/stt', express.raw({ type: ['audio/*', 'application/octet-stream']
     res.json(r);
   } catch (e: any) {
     console.warn(`[stt] ${STT_MODEL} başarısız: ${String(e?.message || e).slice(0, 120)}`);
-    res.status(502).json({ error: 'ses yazıya çevrilemedi' });
+    res.status(502).json({ error: `ses yazıya çevrilemedi (${String(e?.message || e).replace(/\s+/g, ' ').slice(0, 110)})` });
   }
 });
 

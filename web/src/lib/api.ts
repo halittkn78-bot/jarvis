@@ -1,4 +1,5 @@
 import type { Dashboard, Device, Health, ServerEvent, StoredMessage, UiMode, VoiceOption, VoiceSel, WakeConfig } from './types';
+import { wavaCevir } from './wav';
 
 function safeGet(k: string) { try { return localStorage.getItem(k); } catch { return null; } }
 function safeSet(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* yok say */ } }
@@ -110,7 +111,9 @@ export async function saveSettings(patch: { voice?: VoiceSel; sfx?: boolean; wak
 }
 
 /** Mikrofon kaydını sunucudaki ses tanımayla (beynin STT modeli) yazıya çevirir. */
-export async function stt(audio: Blob): Promise<string> {
+export async function stt(kayit: Blob): Promise<string> {
+  // webm/mp4 kayıtlar WAV'a çevrilir (Gemini yalnızca wav/mp3 ister); çevrilemezse özgün kayıt gider.
+  const audio = /wav|mpeg|mp3/i.test(kayit.type) ? kayit : await wavaCevir(kayit).catch(() => kayit);
   const r = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': audio.type || 'audio/webm', ...(token ? { 'x-jarvis-token': token } : {}) }, body: audio });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'ses yazıya çevrilemedi');
   return (await r.json()).text ?? '';
