@@ -1,0 +1,26 @@
+# Jarvis sunucusunu Render'da ücretsiz çalıştırır; bilgisayar gerekmez.
+# Kurulum adımları: README → "Bilgisayarsız kullanım (Render'da ücretsiz sunucu)".
+services:
+  - type: web
+    name: jarvis
+    runtime: node
+    plan: free
+    # setup: bağımlılıkları kurar ve server/.env'i oluşturur. build: arayüzü derler; sunucu onu aynı porttan sunar.
+    buildCommand: npm run setup && npm run build
+    startCommand: npm --prefix server start
+    # /api erişim anahtarı ister; kök sayfa istemez
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Render Node servislerinde NODE_ENV=production olabilir; o zaman npm devDependencies'i (vite, tsx) kurmaz ve derleme çöker
+      - key: NPM_CONFIG_INCLUDE
+        value: dev
+      # Render rastgele uzun bir anahtar üretir (Environment sekmesinden kopyalanır); uygulamada "Erişim anahtarı" kutusuna yazılır
+      - key: ACCESS_TOKEN
+        generateValue: true
+      # Kurulumda sorulur. Gemini ve Groq ücretsiz. Boş bırakırsan demo modu çalışır.
+      - key: AI_PROVIDER
+        sync: false
+      - key: AI_API_KEY
+        sync: false

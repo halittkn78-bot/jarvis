@@ -63,7 +63,7 @@ Jarvis'i telefonda gerçek bir uygulama olarak kurabilirsin. Uygulama küçük b
 
 1. Deponun **Actions** sekmesinde **Android APK** iş akışının tamamlandığını gör. Gerekirse *Run workflow* ile başlat (yaklaşık 10 dk).
 2. **Releases** sayfasındaki *Jarvis Android (son derleme)* altından `jarvis.apk` dosyasını indirip aç. Android, tarayıcın için "bilinmeyen kaynaklardan yükleme" izni ister.
-3. Bilgisayarda Jarvis'i ve tüneli başlat: yukarıdaki "Telefon ve tablette kullanmak" adımları (`npm start`, `cloudflared tunnel …`, `ACCESS_TOKEN`).
+3. Jarvis sunucusunu çalıştır: ya bilgisayarda (yukarıdaki "Telefon ve tablette kullanmak" adımları: `npm start`, `cloudflared tunnel …`, `ACCESS_TOKEN`) ya da bilgisayarın yoksa Render'da (sıradaki bölüm).
 4. Uygulamayı aç ve tünel adresini yaz. Tam bağlantıyı (`https://…trycloudflare.com/?token=…`) yapıştırırsan anahtar kutusu kendiliğinden dolar. Mikrofon ve kamera iznini ver.
 
 Uygulama adresi ve anahtarı hatırlar, sonraki açılışlarda kendiliğinden bağlanır. Hızlı tünelin adresi her başlatmada değiştiği için o zaman yeni adres girmen gerekir: bağlanırken **Adresi değiştir**'e dokun ya da geri tuşuna bas. Bağlantı kopunca uygulama bir hata sayfası gösterir ve sunucu geri gelince kendiliğinden yeniden bağlanır.
@@ -84,6 +84,23 @@ Kabuk `mobile/` klasöründedir (Capacitor 9). Mikrofon, kamera ve internet izin
 - Bu kabuk gerçek bir telefonda henüz denenmedi (yazıldığı ortamda Android SDK ve ağ yoktu). Adres ekranı, bağlanma mantığı, izin yamaları ve yapılandırma testlerle doğrulandı; ilk derlemede küçük düzeltmeler gerekebilir. Özellikle iki noktaya bak: uygulama yazdığın herhangi bir adrese gidebiliyor mu (`allowNavigation` kalıpları Capacitor dokümanında belgelenmemiş; olmazsa Android adresi telefonun tarayıcısında açar) ve arayüz durum çubuğunun altında kalıyor mu.
 - APK debug imzalıdır. İmza anahtarı repodadır (`mobile/imza/debug.keystore`, standart debug anahtarı gibi herkesin bildiği parolayla), böylece her derleme silmeden güncellenir. Bu kişisel kullanım içindir. Capacitor dokümanı `server.url` ve `allowNavigation` yöntemlerini üretim için önermiyor; uygulama mağazalarında yayınlamak istersen kendi imzanı ve tam bir inceleme sürecini hesaba kat.
 - iOS için derleme bir Mac gerektirir; kurulum APK gibi telefondan yapılamaz.
+
+## Bilgisayarsız kullanım (Render'da ücretsiz sunucu) ☁️
+
+Bilgisayarın yoksa Jarvis sunucusunu [Render](https://render.com)'da çalıştırabilirsin. Depodaki `render.yaml` her şeyi tarif eder. Render ücretsiz plan için kredi kartı istemez, HTTPS adresini kendisi verir. Telefondan yapılır:
+
+1. render.com'a GitHub hesabınla gir ve Render'a Jarvis deposunu görme izni ver.
+2. **New +** → **Blueprint** → deponu seç. Dal sorulursa kodun bulunduğu dalı seç (`main` ya da `mobil-uygulama`). Render `render.yaml` dosyasını okur.
+3. İki değer sorulur: `AI_PROVIDER` (ör. `gemini`) ve `AI_API_KEY` (Google AI Studio'dan ücretsiz anahtar). İkisini de boş bırakırsan Jarvis demo modunda çalışır.
+4. **Deploy**'a bas. İlk derleme birkaç dakika sürer.
+5. Servis sayfasının üstündeki `https://….onrender.com` adresini ve **Environment** sekmesindeki `ACCESS_TOKEN` değerini (göz simgesiyle göster, kopyala) Android uygulamasında **Sunucu adresi** ve **Erişim anahtarı** kutularına yaz.
+
+**Ücretsiz planın sınırları:**
+
+- Sunucu 15 dakika kullanılmazsa uyur; ilk istekte uyanması yaklaşık 1 dakika sürer. Uygulama bu sürede bekler ve kendiliğinden bağlanır.
+- Dosya sistemi kalıcı değildir: konuşma geçmişi, hafıza, profil ve kitaplık sunucu uyuyunca ya da yeniden başlayınca silinir. Beyin ayarı bu yüzden `AI_PROVIDER` ve `AI_API_KEY` değişkenleriyle verilir (uygulamadaki **Ayarlar → Beyin** kaydı da kaybolur).
+- Bilgisayara bağlı özellikler (Mac uygulamaları, uzaktan güç, yerel akıllı ev) çalışmaz.
+- 512 MB bellek vardır; derleme ya da çalışma belleği yetmezse Render'ın günlüğünde hata görünür.
 
 ## Jarvis router'ı nasıl kurulur (birden fazla beyin)
 
