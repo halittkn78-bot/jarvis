@@ -319,7 +319,7 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   const scripted = findScripted(text, sctx);
   // Fal turu: model falı uydurur, son cümle (100 bin takipçi) sunucudan, birebir ve hazır sesle
   const fal = !scripted && isFalTurn(text, sctx);
-  const FOTO_NOTE = '[Sistem notu: Fotoğraf gönderildi. Fotoğrafta gerçekten ne görüyorsan dürüstçe anlat ve yorumla; uydurma, iltifat etme, emin olmadığını söyle.]';
+  const FOTO_NOTE = '[Sistem notu: Fotoğraf gönderildi. Fotoğrafta gerçekten ne görüyorsan dürüstçe ve ayrıntılı betimle, sonra yorumla; uydurma, iltifat etme, emin olmadığını söyle.]';
   const FAL_NOTE = '[Sistem notu: Kahve falı turu. Eğlenceli, kısa bir fal uydur: 2-3 sahne. Fincandaki telveden ilham al. 100 bin takipçiden HİÇ bahsetme ve kapanış cümlesi yazma: "Falınızda 100 bin takipçi görüyorum efendim." cümlesini sistem en sona kendisi ekleyecek; son sahnen ona merak uyandıran bir geçiş olsun.]';
   if (scripted) {
     log(`hazır komut: ${scripted.name}`);

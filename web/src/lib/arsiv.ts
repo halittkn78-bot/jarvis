@@ -30,7 +30,7 @@ export function arsivOku(): ArsivKaydi[] {
 const kaydaCevir = (m: StoredMessage): ArsivKaydi => {
   const k: ArsivKaydi = { role: m.role, text: m.text, device: m.device, at: m.at };
   const d = m.reply?.detay;
-  if (d) k.detay = d.slice(0, 1500);
+  if (d) k.detay = d.slice(0, 4000);
   return k;
 };
 
