@@ -73,6 +73,7 @@ import android.content.Context;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
@@ -86,6 +87,8 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     WebView web = getBridge().getWebView();
+    // Sunucudan gelen doğal ses (Gemini TTS) <audio> ile çalınır; cevap ekrana dokunulmadan da konuşabilsin
+    web.getSettings().setMediaPlaybackRequiresUserGesture(false);
     tts = new JarvisTts(this, web);
     web.addJavascriptInterface(tts, "JarvisTTS");
   }
@@ -112,6 +115,7 @@ public class MainActivity extends BridgeActivity {
         } else {
           int r = motor.setLanguage(Locale.forLanguageTag("tr-TR"));
           yeni = (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) ? "turkce-yok" : "hazir";
+          if ("hazir".equals(yeni)) enIyiSesiSec();
           motor.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { haber(id, "basla"); }
             @Override public void onDone(String id) { haber(id, "bitti"); }
@@ -127,6 +131,25 @@ public class MainActivity extends BridgeActivity {
         }
         for (Runnable is : isler) is.run();
       });
+    }
+
+    /** Telefonda kurulu Türkçe seslerin en kaliteli olanı (varsayılan çoğu zaman en kötüsüdür); yoksa varsayılan kalır. */
+    private void enIyiSesiSec() {
+      try {
+        Voice secilen = null;
+        for (Voice v : motor.getVoices()) {
+          Locale l = v.getLocale();
+          if (l == null || !"tr".equals(l.getLanguage())) continue;
+          if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
+          boolean daha = secilen == null
+              || v.getQuality() > secilen.getQuality()
+              || (v.getQuality() == secilen.getQuality() && secilen.isNetworkConnectionRequired() && !v.isNetworkConnectionRequired());
+          if (daha) secilen = v;
+        }
+        if (secilen != null) motor.setVoice(secilen);
+      } catch (Exception e) {
+        // varsayılan ses kalır
+      }
     }
 
     @JavascriptInterface

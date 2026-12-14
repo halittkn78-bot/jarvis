@@ -102,7 +102,7 @@ export function envVoice(): { sel: VoiceSel; warning?: string } {
 export function providerVoices(): Pick<VoiceEntry, 'id' | 'model' | 'voice' | 'label' | 'provider' | 'f0' | 'wpm'>[] {
   if (MOCK) return [];
   if (PROVIDER.tts === 'chat-audio') return usableVoices();
-  if (PROVIDER.tts === 'speech' && TTS_MODEL)
+  if ((PROVIDER.tts === 'speech' || PROVIDER.tts === 'gemini') && TTS_MODEL)
     return (PROVIDER.sesler ?? []).map(v => ({ id: `${TTS_MODEL}:${v}`, model: TTS_MODEL, voice: v, label: `${v[0].toUpperCase()}${v.slice(1)} · ${TTS_MODEL}`, provider: PROVIDER.ad, f0: null, wpm: null }));
   return [];
 }
@@ -116,7 +116,7 @@ export function defaultVoice(): { sel: VoiceSel; warning?: string } {
   const elevenSel = elevenReady() && eleven ? { model: process.env.ELEVENLABS_MODEL || 'eleven_v4_turbo', voice: eleven, speed: DEFAULT_RATE } : null;
   if (MOCK) return { sel: { model: BROWSER, voice: 'tr', speed: DEFAULT_RATE } };
   if (PROVIDER.tts === 'chat-audio') return envVoice();
-  if (PROVIDER.tts === 'speech' && TTS_MODEL) {
+  if ((PROVIDER.tts === 'speech' || PROVIDER.tts === 'gemini') && TTS_MODEL) {
     const sesler = PROVIDER.sesler ?? [];
     const v = sesler.includes(process.env.TTS_VOICE || '') ? process.env.TTS_VOICE! : sesler[0] ?? 'onyx';
     return { sel: { model: TTS_MODEL, voice: v, speed: DEFAULT_RATE } };
@@ -132,6 +132,49 @@ export const ttsEnabled = (sel: VoiceSel) =>
 /** Hangi yöntem çalışıyor: ilk başarılı/başarısız denemeden sonra hafızada; istek başına gidip gelinmez. */
 const methodFor = new Map<string, 'speech' | 'chat'>();
 beyinDinle(() => methodFor.clear());
+
+/**
+ * Gemini'nin yerel TTS ucu: OpenAI uyumlu uçta ses çıkışı yok, bu yüzden /models/<model>:generateContent.
+ * 3.8 modelleri: üslup `speech_metadata.style`'da, ses `voiceConfig.voice`. Eski önizleme modelleri (3.1/2.5):
+ * `prebuiltVoiceConfig.voiceName`, üslup metnin başında. Biri 400 verirse öbürü bir kez denenir ve hafızada tutulur.
+ */
+const GEMINI_STIL = process.env.TTS_STYLE_GEMINI || 'calm, confident and warm, like a trusted AI butler; natural, fluent and lively pace';
+const geminiSema = new Map<string, boolean>(); // model → yeni şema mı
+beyinDinle(() => geminiSema.clear());
+export function geminiGovde(voice: string, text: string, yeni: boolean) {
+  const generationConfig = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: yeni ? { voice } : { prebuiltVoiceConfig: { voiceName: voice } } } };
+  return yeni
+    ? { contents: [{ role: 'user', parts: [{ text, speech_metadata: { style: GEMINI_STIL } }] }], generationConfig }
+    : { contents: [{ role: 'user', parts: [{ text: `Say in a calm, confident and warm tone: ${text}` }] }], generationConfig };
+}
+/** generateContent cevabından ses; ham PCM (24 kHz) ise WAV'a sarılır. */
+export function geminiSes(j: any): Speech {
+  const cand = j?.candidates?.[0];
+  const part = (cand?.content?.parts ?? []).find((x: any) => (x?.inlineData ?? x?.inline_data)?.data);
+  const d = part?.inlineData ?? part?.inline_data;
+  if (!d?.data) throw new Error(`ses alanı boş (${cand?.finishReason ?? j?.promptFeedback?.blockReason ?? 'neden yok'})`);
+  const raw = Buffer.from(d.data, 'base64');
+  const rate = Number(/rate=(\d+)/i.exec(String(d.mimeType ?? d.mime_type ?? ''))?.[1]) || 24000;
+  const buf = isMp3(raw) || isWav(raw) ? raw : pcmToWav(raw, rate);
+  return { buf, mime: isMp3(buf) ? 'audio/mpeg' : 'audio/wav' };
+}
+async function viaGemini(text: string, sel: VoiceSel): Promise<Speech> {
+  const taban = BASE_URL.replace(/\/openai\/?$/, '');
+  const ilk = geminiSema.get(sel.model) ?? /^gemini-3\.[89]|^gemini-[4-9]/.test(sel.model);
+  let hata = '';
+  for (const yeni of [ilk, !ilk]) {
+    const r = await fetch(`${taban}/models/${encodeURIComponent(sel.model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(geminiGovde(sel.voice, text, yeni)),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (r.ok) { geminiSema.set(sel.model, yeni); return geminiSes(await r.json()); }
+    hata = `Gemini TTS HTTP ${r.status}: ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 220)}`;
+    if (r.status !== 400) break; // yalnızca şema hatası (400) öbür şemayla denenir; 429/403/404 aynen bildirilir
+  }
+  throw new Error(hata);
+}
 
 async function viaSpeech(text: string, sel: VoiceSel): Promise<Speech | 'yok'> {
   const r = await fetch(`${BASE_URL}/audio/speech`, {
@@ -174,10 +217,15 @@ function plausible(s: Speech, text: string) {
   return sec >= expected * 0.4 && sec <= expected * 2.2 + 1.5;
 }
 
-async function generateOnce(text: string, sel: VoiceSel, ctx: ElevenCtx): Promise<{ speech: Speech; method: 'speech' | 'chat' | 'elevenlabs' } | { error: string }> {
+async function generateOnce(text: string, sel: VoiceSel, ctx: ElevenCtx): Promise<{ speech: Speech; method: 'speech' | 'chat' | 'elevenlabs' | 'gemini' } | { error: string }> {
   if (isEleven(sel.model)) {
     const buf = await elevenSpeak(text, sel.voice, sel.model, sel.speed, ctx);
     return { speech: { buf, mime: 'audio/mpeg' }, method: 'elevenlabs' };
+  }
+  if (PROVIDER.tts === 'gemini') {
+    const speech = await viaGemini(text, sel);
+    if (!plausible(speech, text)) return { error: 'süre metinle tutmuyor (uydurma şüphesi)' };
+    return { speech, method: 'gemini' };
   }
   if (PROVIDER.tts === 'speech') {
     const r = await viaSpeech(text, sel).catch(e => ({ error: String(e.message) }));
@@ -250,6 +298,7 @@ export function synthesize(text: string, sel: VoiceSel, label = '', persist = fa
           return r.speech;
         }
         console.warn(`[tts] ${label || 'istek'} · ${sel.model} · ${sel.voice} · BAŞARISIZ (deneme ${attempt}/2) · ${ms} ms · ${r.error}`);
+        if (attempt === 1 && /HTTP 429/.test(r.error)) await new Promise(res => setTimeout(res, 2500)); // dakikalık sınır: bir nefes sonra tekrar
       }
       return null;
     }).finally(() => inflight.delete(key));
@@ -260,7 +309,7 @@ export function synthesize(text: string, sel: VoiceSel, label = '', persist = fa
 
 /** Brifing açılışını seçili sesle önceden üretip diske yazar (videonun ilk saniyesi: anında ve doğru). */
 export async function warmOpening(sel: VoiceSel) {
-  if (!ttsEnabled(sel)) return;
+  if (!ttsEnabled(sel) || PROVIDER.tts === 'gemini') return; // Gemini: ücretsiz katmanın dakikalık sınırı her açılışta harcanmasın; sesler istendikçe üretilir
   const s = await synthesize(BRIEF_OPENING, sel, 'açılış (hazırlık)', true);
   console.log(s ? `Açılış sesi hazır: ${voiceId(sel)}` : `Açılış sesi hazırlanamadı: ${voiceId(sel)}`);
   // Hazır komutların cümleleri de: anında çalsın

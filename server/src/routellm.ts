@@ -31,7 +31,7 @@ export let VISION_MODEL = '';
 export let PHOTO_MODEL = '';
 /** Boş = sunucuda ses tanıma yok (tarayıcının ses tanıması) */
 export let STT_MODEL = '';
-/** /audio/speech modeli (OpenAI) */
+/** /audio/speech modeli (OpenAI) ya da Gemini TTS modeli */
 export let TTS_MODEL = '';
 /** Temsili görsel üretimi; boş = kapalı */
 export let IMAGE_MODEL = '';
@@ -50,6 +50,8 @@ function envAyari(): BeyinAyari | null {
     const id = saglayici(e.AI_PROVIDER)?.id ?? 'ozel';
     // Abacus'ta TTS_MODEL ses kataloğundaki modeldir (tts.ts okur); /audio/speech'te ise modelin kendisi
     if (saglayici(id)?.tts === 'speech') m.tts = e.TTS_MODEL;
+    // Gemini TTS: eski şablondaki gpt-audio gibi başka sağlayıcı adları yok sayılır
+    if (saglayici(id)?.tts === 'gemini' && /^gemini-/i.test(e.TTS_MODEL ?? '')) m.tts = e.TTS_MODEL;
     // Eski .env'deki Abacus model adları başka sağlayıcıda çalışmaz
     for (const k of ['chat', 'vision', 'stt'] as const) if (/^route-llm/i.test(m[k] ?? '')) m[k] = undefined;
     return { saglayici: id, anahtar: e.AI_API_KEY, adres: e.AI_BASE_URL, modeller: m };
@@ -75,7 +77,7 @@ export function beyinUygula(cfg: BeyinAyari | null, kaynak: typeof KAYNAK) {
   VISION_MODEL = m.vision || (v.vision && v.vision !== v.chat ? v.vision : CHAT_MODEL);
   PHOTO_MODEL = s.id === 'abacus' ? m.vision || CHAT_MODEL : VISION_MODEL;
   STT_MODEL = s.stt ? m.stt || v.stt || '' : '';
-  TTS_MODEL = s.tts === 'speech' ? m.tts || v.tts || '' : '';
+  TTS_MODEL = s.tts === 'speech' || s.tts === 'gemini' ? m.tts || v.tts || '' : '';
   IMAGE_MODEL = s.gorselUretim ? process.env.IMAGE_MODEL ?? s.gorselUretim : '';
   MOCK = process.env.MOCK === '1' || !API_KEY || !BASE_URL || !CHAT_MODEL;
   KAYNAK = MOCK ? (kaynak === 'yok' ? 'yok' : 'demo') : kaynak;

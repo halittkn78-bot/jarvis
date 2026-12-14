@@ -6,7 +6,7 @@
 // Yetenekler:
 //   stt: 'transcriptions' (Whisper türü /audio/transcriptions) · 'chat-audio' (ses girdili sohbet modeli) ·
 //        null (sunucuda ses tanıma yok: tarayıcının kendi ses tanıması kullanılır)
-//   tts: 'speech' (/audio/speech) · 'chat-audio' (Abacus'un ses çıkışlı modelleri, ses kataloğu) ·
+//   tts: 'speech' (/audio/speech) · 'gemini' (yerel generateContent, ses çıkışlı TTS modelleri) · 'chat-audio' (Abacus'un ses çıkışlı modelleri, ses kataloğu) ·
 //        null (sağlayıcıda seslendirme yok: ElevenLabs anahtarı varsa o, yoksa tarayıcı sesi)
 
 export type SaglayiciId = 'abacus' | 'openai' | 'gemini' | 'groq' | 'anthropic' | 'openrouter' | 'ozel';
@@ -23,12 +23,12 @@ export interface Saglayici {
   /** Anahtarın alındığı sayfa */
   anahtarAdresi: string;
   stt: 'transcriptions' | 'chat-audio' | null;
-  tts: 'speech' | 'chat-audio' | null;
+  tts: 'speech' | 'chat-audio' | 'gemini' | null;
   /** /models listesinden seçim: her rol için kalıplar, öncelik sırasıyla (aynı kalıbın içinde en yeni ad) */
   tercih: Partial<Record<Rol, RegExp[]>>;
   /** Liste alınamazsa */
   varsayilan: Partial<Record<Rol, string>>;
-  /** Seslendirme sesleri (tts: 'speech') */
+  /** Seslendirme sesleri (tts: 'speech' ve 'gemini') */
   sesler?: string[];
   /** Varsayılan ek başlıklar (Anthropic'in OpenAI uyumlu ucu x-api-key de bekler) */
   basliklar?: (anahtar: string) => Record<string, string>;
@@ -41,12 +41,18 @@ export interface Saglayici {
 export const SAGLAYICILAR: Saglayici[] = [
   {
     id: 'gemini', ad: 'Google Gemini', ucretsiz: true,
-    aciklama: 'Ücretsiz anahtar (kart istemez). Türkçe, görüntü ve ses tanıma güçlü; seslendirme tarayıcıdan.',
+    aciklama: 'Ücretsiz anahtar (kart istemez). Türkçe, görüntü, ses tanıma ve doğal seslendirme (Gemini TTS); seslendirme olmazsa cihaz sesi.',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     anahtarAdresi: 'https://aistudio.google.com/apikey',
-    stt: 'chat-audio', tts: null,
-    tercih: { chat: [/^gemini-\d+(\.\d+)?-flash$/], vision: [/^gemini-\d+(\.\d+)?-flash$/], stt: [/^gemini-\d+(\.\d+)?-flash$/] },
-    varsayilan: { chat: 'gemini-3.5-flash-lite', vision: 'gemini-3.5-flash-lite', stt: 'gemini-3.5-flash-lite' },
+    stt: 'chat-audio', tts: 'gemini',
+    tercih: {
+      chat: [/^gemini-\d+(\.\d+)?-flash$/], vision: [/^gemini-\d+(\.\d+)?-flash$/], stt: [/^gemini-\d+(\.\d+)?-flash$/],
+      // Genel kullanıma açık 3.8 TTS modelleri (aynı şema); eski önizleme modelleri seçilmez
+      tts: [/^gemini-3\.\d+-flash-lite-tts$/, /^gemini-3\.\d+-flash-tts$/],
+    },
+    varsayilan: { chat: 'gemini-3.5-flash-lite', vision: 'gemini-3.5-flash-lite', stt: 'gemini-3.5-flash-lite', tts: 'gemini-3.8-flash-lite-tts' },
+    // Erkek sesler önde (Jarvis); sonuncular kadın sesleri. Ayarlar → Ses'te ▶ ile dinlenir.
+    sesler: ['Charon', 'Orus', 'Algieba', 'Sadaltager', 'Alnilam', 'Fenrir', 'Kore', 'Sulafat', 'Vindemiatrix', 'Aoede'],
   },
   {
     id: 'groq', ad: 'Groq', ucretsiz: true,

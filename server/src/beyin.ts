@@ -77,7 +77,7 @@ export async function beyinTest(cfg: BeyinAyari, f: typeof fetch = fetch): Promi
     if (m) secilen[r] = m;
   }
   if (!s.stt) delete secilen.stt;
-  if (s.tts !== 'speech') delete secilen.tts;
+  if (s.tts !== 'speech' && s.tts !== 'gemini') delete secilen.tts;
   if (!secilen.chat) return { ok: false, hata: 'Sohbet modelini seçin', modeller: liste, secilen };
 
   const t0 = Date.now();

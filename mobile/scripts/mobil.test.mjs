@@ -230,3 +230,12 @@ test('Android: keystore yolu gerçekten mobile/imza/debug.keystore dosyasına ç
   const app = path.join(kok, 'android', 'app');
   assert.ok(fs.existsSync(path.resolve(app, '../../imza/debug.keystore')));
 });
+
+test('Android: sunucu sesi dokunmadan çalar, cihaz sesi en kaliteli Türkçe sesi seçer', () => {
+  const java = mainActivityKaynagi('a.b');
+  assert.match(java, /getSettings\(\)\.setMediaPlaybackRequiresUserGesture\(false\)/);
+  assert.match(java, /import android\.speech\.tts\.Voice;/);
+  assert.match(java, /getQuality\(\)/);
+  assert.match(java, /motor\.setVoice\(secilen\)/);
+  assert.match(java, /"notInstalled"/);
+});

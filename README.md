@@ -86,6 +86,7 @@ Kabuk `mobile/` klasöründedir (Capacitor 9). Mikrofon, kamera ve internet izin
 - APK debug imzalıdır. İmza anahtarı repodadır (`mobile/imza/debug.keystore`, standart debug anahtarı gibi herkesin bildiği parolayla), böylece her derleme silmeden güncellenir. Bu kişisel kullanım içindir. Capacitor dokümanı `server.url` ve `allowNavigation` yöntemlerini üretim için önermiyor; uygulama mağazalarında yayınlamak istersen kendi imzanı ve tam bir inceleme sürecini hesaba kat.
 - iOS için derleme bir Mac gerektirir; kurulum APK gibi telefondan yapılamaz.
 - **Sesli cevap (Android):** Gemini/Groq gibi sağlayıcılarda sunucu sesi yoktur. Android WebView'ün `speechSynthesis`'i bozuk olduğundan APK, telefonun kendi metin okuma motorunu sayfaya `JarvisTTS` olarak açar (`mobile/scripts/lib.mjs`). Telefonda Türkçe ses kurulu olmalıdır (Ayarlar → Genel yönetim → Dil → Metin okuma); yoksa Jarvis bunu ekranda söyler.
+- **Doğal ses (Gemini):** Gemini beyninde cevaplar `gemini-3.8-flash-lite-tts` ile seslendirilir (varsayılan ses Charon; Ayarlar → Ses'ten değişir, `TTS_MODEL`/`TTS_VOICE` ile de seçilir). Ücretsiz katmanda dakikalık sınır dolarsa ya da TTS kapalıysa o cümle telefonun kendi sesiyle okunur, yani cevap sessiz kalmaz. Açılışta ses önceden üretilmez (sınır harcanmasın); sesler istendikçe üretilir.
 
 ## Bilgisayarsız kullanım (Render'da ücretsiz sunucu) ☁️
 
@@ -1281,7 +1282,7 @@ Jarvis'in beyni bir yapay zekâ servisidir. İlk açılışta gelen **Beyin** ek
 
 | Servis | Ücret | Ses tanıma | Seslendirme | Anahtar |
 |---|---|---|---|---|
-| **Google Gemini** | Ücretsiz (kart istemez) | ✓ | tarayıcı sesi | aistudio.google.com/apikey |
+| **Google Gemini** | Ücretsiz (kart istemez) | ✓ | Gemini TTS (doğal ses; olmazsa cihaz sesi) | aistudio.google.com/apikey |
 | **Groq** | Ücretsiz (kart istemez) | ✓ (Whisper) | tarayıcı sesi | console.groq.com/keys |
 | OpenAI | Ücretli | ✓ | ✓ doğal ses | platform.openai.com/api-keys |
 | Anthropic Claude | Ücretli | tarayıcı | tarayıcı sesi | console.anthropic.com |
