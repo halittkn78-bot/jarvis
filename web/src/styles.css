@@ -867,3 +867,17 @@ body.imlec-gizli, body.imlec-gizli * { cursor: none !important; }
 .gd-ozet { font: 700 20px 'Rajdhani', var(--sans, sans-serif); letter-spacing: 0.05em; text-align: center; color: #5ff2ff; padding: 8px 0; }
 .gd-not { font-size: 11px; opacity: 0.5; text-align: center; }
 @media (max-width: 760px), (max-aspect-ratio: 3/4) { .gd-kartlar { grid-template-columns: minmax(0, 1fr); } .gd-kart h3 { font-size: 18px; } .gd-panel { padding-left: 12px; padding-right: 12px; } }
+
+/* ---------- Dar ekran (telefon): alt dock taşmasın ---------- */
+/* Dock'taki ~12 düğme dar ekrana sığmayınca .app ızgarasının tek sütunu genişleyip tüm arayüzü
+   ekran dışına itiyordu. Sütunu ekrana kilitle, dock'u yatay kaydırılır yap; yazı kutusu ve mikrofon başta kalsın. */
+@media (max-width: 820px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .dock { min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .dock::-webkit-scrollbar { display: none; }
+  .dock > * { flex: none; }
+  .dock > .ask { order: 1; flex: 1 0 120px; min-width: 120px; }
+  .dock > .mic { order: 2; }
+  .dock > .icon-btn:not(.cam):not(:first-child) { order: 3; }
+  .dock > .cam { order: 5; }
+}
