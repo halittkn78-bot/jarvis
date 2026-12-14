@@ -54,17 +54,25 @@ jobs:
           npx --no-install cap sync android
           node scripts/yama.mjs
 
-      - name: Sabit debug imzasını kullan
-        # Her derlemede aynı imza: APK telefonda silmeden güncellenebilir (imza değişirse Android güncellemeyi reddeder)
-        run: |
-          mkdir -p ~/.android
-          cp imza/debug.keystore ~/.android/debug.keystore
-
       - name: APK'yı derle
         working-directory: mobile/android
         run: |
           yes | "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew --no-daemon assembleDebug
+
+      - name: İmzayı doğrula
+        # Her derlemede aynı imza şart: imza değişirse Android "paket çakışıyor" deyip güncellemeyi reddeder.
+        # (İmza yaması mobile/scripts/yama.mjs içinde build.gradle'a yazılır.) Yanlışsa APK yayınlanmaz.
+        run: |
+          APKSIGNER=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner | sort -V | tail -1)
+          BEKLENEN=$(keytool -list -v -keystore imza/debug.keystore -storepass android -alias androiddebugkey | grep -m1 'SHA256:' | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-Z' 'a-z')
+          GERCEK=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -m1 'certificate SHA-256 digest' | sed 's/.*: *//' | tr -d ':' | tr 'A-Z' 'a-z')
+          echo "beklenen: $BEKLENEN"
+          echo "gerçek:   $GERCEK"
+          if [ -z "$BEKLENEN" ] || [ "$BEKLENEN" != "$GERCEK" ]; then
+            echo "::error::APK repodaki sabit anahtarla imzalanmadı"
+            exit 1
+          fi
 
       - name: APK'yı hazırla
         run: cp android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/jarvis.apk"

@@ -1,10 +1,10 @@
 // `cap add` / `cap sync` sonrası yerel projelere Jarvis'in ihtiyaç duyduğu izinleri ekler (idempotent: tekrar çalıştırmak zararsız).
 // iOS: Info.plist (mikrofon, kamera) · Android: AndroidManifest.xml (internet, mikrofon, kamera, metin okuma sorgusu)
-// ve MainActivity.java (telefonun metin okuma motoru sayfaya `JarvisTTS` olarak açılır).
+// MainActivity.java (telefonun metin okuma motoru sayfaya `JarvisTTS` olarak açılır) ve build.gradle (sabit debug imzası).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mainActivityYamala, manifestYamala, plistYamala } from './lib.mjs';
+import { gradleImzaYamala, mainActivityYamala, manifestYamala, plistYamala } from './lib.mjs';
 
 const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hedefler = [
@@ -35,6 +35,13 @@ for (const dosya of bul(javaKok)) {
   } else {
     console.log('Android: MainActivity zaten yamalı');
   }
+}
+// Android: build.gradle (debug imzası repodaki sabit anahtardan; yoksa her derleme rastgele imzayla çıkar ve güncelleme reddedilir)
+const gradleDosyasi = path.join(kok, 'android', 'app', 'build.gradle');
+if (fs.existsSync(gradleDosyasi)) {
+  const { gradle, degisti } = gradleImzaYamala(fs.readFileSync(gradleDosyasi, 'utf8'));
+  if (degisti) fs.writeFileSync(gradleDosyasi, gradle);
+  console.log(degisti ? 'Android: build.gradle sabit imzaya bağlandı' : 'Android: build.gradle zaten sabit imzalı');
 }
 if (!bulunan) {
   console.error('Yerel proje yok. Önce: npm run mobil:ios  ya da  npm run mobil:android');

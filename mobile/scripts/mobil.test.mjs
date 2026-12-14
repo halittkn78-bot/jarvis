@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { mainActivityKaynagi, mainActivityYamala, manifestYamala, plistYamala } from './lib.mjs';
+import { GRADLE_IMZA_ISARETI, gradleImzaYamala, mainActivityKaynagi, mainActivityYamala, manifestYamala, plistYamala } from './lib.mjs';
 
 const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -197,4 +197,36 @@ test('Android köprüsü ile web istemcisi aynı adları ve durumları kullanır
   }
   // Olaylar: Java 'basla' ve 'bitti' yollar, web 'basla'yı dinler
   assert.ok(java.includes('"basla"') && java.includes('"bitti"') && ts.includes("'basla'"));
+});
+
+const GRADLE = `apply plugin: 'com.android.application'
+
+android {
+    namespace = "io.github.halittkn78bot.jarvis"
+    buildTypes {
+        release { minifyEnabled false }
+    }
+}
+
+dependencies { }
+`;
+
+test('Android: debug imzası repodaki sabit anahtara bağlanır, ikinci çalıştırma değiştirmez', () => {
+  const bir = gradleImzaYamala(GRADLE);
+  assert.equal(bir.degisti, true);
+  assert.ok(bir.gradle.startsWith(GRADLE.trimEnd()), 'özgün içerik korunur');
+  assert.match(bir.gradle, /signingConfigs\s*\{\s*debug\s*\{/);
+  assert.match(bir.gradle, /storeFile file\('\.\.\/\.\.\/imza\/debug\.keystore'\)/);
+  assert.match(bir.gradle, /keyAlias 'androiddebugkey'/);
+  assert.equal(bir.gradle.split(GRADLE_IMZA_ISARETI).length - 1, 1);
+  const iki = gradleImzaYamala(bir.gradle);
+  assert.equal(iki.degisti, false);
+  assert.equal(iki.gradle, bir.gradle);
+  assert.throws(() => gradleImzaYamala('dependencies { }'), /build\.gradle/);
+});
+
+test('Android: keystore yolu gerçekten mobile/imza/debug.keystore dosyasına çıkar', () => {
+  // build.gradle: mobile/android/app/build.gradle → ../../imza = mobile/imza
+  const app = path.join(kok, 'android', 'app');
+  assert.ok(fs.existsSync(path.resolve(app, '../../imza/debug.keystore')));
 });

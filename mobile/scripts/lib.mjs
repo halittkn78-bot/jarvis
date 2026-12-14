@@ -176,3 +176,28 @@ export function mainActivityYamala(kaynak) {
   if (!m) throw new Error('MainActivity.java beklenen biçimde değil (package satırı bulunamadı).');
   return { kaynak: mainActivityKaynagi(m[1]), degisti: true };
 }
+
+/**
+ * android/app/build.gradle: debug imzasını repodaki sabit anahtara (mobile/imza/debug.keystore) bağlar.
+ * Neden: ~/.android/debug.keystore'a kopyalamak yetmedi; Gradle kendi rastgele anahtarını üretti, her derleme farklı
+ * imzayla çıktı ve Android "paket çakışıyor" diye güncellemeyi reddetti. Burada yol doğrudan yazılır. Idempotent.
+ */
+export const GRADLE_IMZA_ISARETI = '// Jarvis sabit imza';
+export function gradleImzaYamala(gradle) {
+  if (gradle.includes(GRADLE_IMZA_ISARETI)) return { gradle, degisti: false };
+  if (!/\bandroid\s*\{/.test(gradle)) throw new Error('build.gradle beklenen biçimde değil (android { } bloğu bulunamadı).');
+  const blok = `
+${GRADLE_IMZA_ISARETI}: her derleme aynı anahtarla imzalanır, APK silmeden güncellenir
+android {
+    signingConfigs {
+        debug {
+            storeFile file('../../imza/debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+}
+`;
+  return { gradle: gradle.replace(/\s*$/, '\n') + blok, degisti: true };
+}
