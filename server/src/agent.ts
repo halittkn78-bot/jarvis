@@ -319,6 +319,7 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   const scripted = findScripted(text, sctx);
   // Fal turu: model falı uydurur, son cümle (100 bin takipçi) sunucudan, birebir ve hazır sesle
   const fal = !scripted && isFalTurn(text, sctx);
+  const FOTO_NOTE = '[Sistem notu: Fotoğraf gönderildi. Fotoğrafta gerçekten ne görüyorsan dürüstçe anlat ve yorumla; uydurma, iltifat etme, emin olmadığını söyle.]';
   const FAL_NOTE = '[Sistem notu: Kahve falı turu. Eğlenceli, kısa bir fal uydur: 2-3 sahne. Fincandaki telveden ilham al. 100 bin takipçiden HİÇ bahsetme ve kapanış cümlesi yazma: "Falınızda 100 bin takipçi görüyorum efendim." cümlesini sistem en sona kendisi ekleyecek; son sahnen ona merak uyandıran bir geçiş olsun.]';
   if (scripted) {
     log(`hazır komut: ${scripted.name}`);
@@ -378,7 +379,7 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   const LAB_NOTE = opts.lab ? `\n\n[Sistem notu: ${process.env.USER_NAME || 'Kullanıcı'} şu an El Kontrolü'nde Uzay Laboratuvarı'nı kullanıyor. Ekrandaki simülasyonun durumu (gerçek hesaplardan): ${opts.lab}\nSoru bu ekranla ilgiliyse cevabını bu verilere dayandır, sayıları buradan al, uydurma. Model basitleştirilmiş (sera etkisi sabit, mesafeler ölçekli, boyutlar büyütülmüş); gerekirse bunu kısaca belirt. Soru ekranla ilgili değilse bu notu yok say.]` : '';
   // Sistem prompt'u: değişmeyen kısım başta, tarih/saat/cihaz sonda (RouteLLM prompt önbelleği her turda tutsun).
   const userContent: string | ContentPart[] = opts.image
-    ? [{ type: 'text', text: `${text || 'Bu ne?'}${fal ? `\n\n${FAL_NOTE}` : ''}` }, { type: 'image_url', image_url: { url: opts.image } }]
+    ? [{ type: 'text', text: `${text || 'Bu ne?'}${fal ? `\n\n${FAL_NOTE}` : `\n\n${FOTO_NOTE}`}` }, { type: 'image_url', image_url: { url: opts.image } }]
     : fal
       ? `${text}\n\n${FAL_NOTE}`
       : isBrief
