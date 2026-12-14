@@ -5,8 +5,8 @@ services:
     name: jarvis
     runtime: node
     plan: free
-    # setup: bağımlılıkları kurar ve server/.env'i oluşturur. build: arayüzü derler; sunucu onu aynı porttan sunar.
-    buildCommand: npm run setup && npm run build
+    # rm: önceki derlemeden kalan eski .env'i siler. setup: bağımlılıkları kurar ve server/.env'i şablondan oluşturur. build: arayüzü derler; sunucu onu aynı porttan sunar.
+    buildCommand: rm -f server/.env && npm run setup && npm run build
     startCommand: npm --prefix server start
     # /api erişim anahtarı ister; kök sayfa istemez
     healthCheckPath: /
