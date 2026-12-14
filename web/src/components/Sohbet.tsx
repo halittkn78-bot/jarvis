@@ -22,7 +22,8 @@ function Foto({ fid, onAc, onYuklendi }: { fid: string; onAc(src: string): void;
  */
 export function Sohbet({ arsiv, sunucu, core, hata, onTekrar, onEkranda }: { arsiv: ArsivKaydi[]; sunucu: StoredMessage[]; core: CoreState; hata: string | null; onTekrar(): void; onEkranda(r: JarvisReply): void }) {
   const [adet, setAdet] = useState(SAYFA);
-  const [acik, setAcik] = useState<string | null>(null);
+  // Detay: fotoğrafa verilen cevaplarda varsayılan açık (ayrıntılı tarif okunsun), diğerlerinde kapalı; dokununca tersine döner
+  const [detayDegisti, setDetayDegisti] = useState<Record<string, boolean>>({});
   const [asagida, setAsagida] = useState(true);
   const [buyuk, setBuyuk] = useState<string | null>(null);
   const liste = useRef<HTMLDivElement>(null);
@@ -44,7 +45,7 @@ export function Sohbet({ arsiv, sunucu, core, hata, onTekrar, onEkranda }: { ars
     if (!el) return;
     if (onceki.current !== null) { el.scrollTop = el.scrollHeight - onceki.current; onceki.current = null; return; }
     if (yapisik.current) el.scrollTop = el.scrollHeight;
-  }, [arsiv.length, adet, yaziyor, acik, hata]);
+  }, [arsiv.length, adet, yaziyor, detayDegisti, hata]);
 
   const kaydirildi = () => {
     const el = liste.current;
@@ -71,13 +72,15 @@ export function Sohbet({ arsiv, sunucu, core, hata, onTekrar, onEkranda }: { ars
             <p className="muted small">Konuşmalarımız burada kalır; sunucu yenilense de silinmez.</p>
           </div>
         )}
-        {gorunen.map(m => {
+        {gorunen.map((m, i) => {
           const gun = gunBasligi(m.at);
           const baslik = gun !== sonGun ? gun : null;
           sonGun = gun;
           const key = kayitAnahtari(m);
           const reply = m.role === 'assistant' ? oynatilabilir.get(key) : undefined;
           const gorselli = !!reply?.sahneler.some(s => s.gorsel.tip !== 'yok');
+          const oncekiFoto = m.role === 'assistant' && i > 0 && (!!gorunen[i - 1].fid || gorunen[i - 1].text.startsWith('📷'));
+          const detayAcik = !!m.detay && (detayDegisti[key] ?? oncekiFoto);
           return (
             <Fragment key={key}>
               {baslik && <div className="sohbet-gun"><span>{baslik}</span></div>}
@@ -86,10 +89,10 @@ export function Sohbet({ arsiv, sunucu, core, hata, onTekrar, onEkranda }: { ars
                 <div className="balon-metin">{m.text}</div>
                 <div className="balon-alt">
                   <span>{saatMetni(m.at)}</span>
-                  {m.detay && <button onClick={() => setAcik(acik === key ? null : key)}>{acik === key ? 'detayı gizle' : 'detay'}</button>}
+                  {m.detay && <button onClick={() => setDetayDegisti(d => ({ ...d, [key]: !detayAcik }))}>{detayAcik ? 'detayı gizle' : 'detay'}</button>}
                   {reply && <button onClick={() => onEkranda(reply)}>{gorselli ? '▶ ekranda göster' : '▶ tekrar oynat'}</button>}
                 </div>
-                {m.detay && acik === key && <div className="balon-detay"><Markdown text={m.detay} /></div>}
+                {detayAcik && <div className="balon-detay"><Markdown text={m.detay!} /></div>}
               </div>
             </Fragment>
           );

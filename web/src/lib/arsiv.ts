@@ -20,10 +20,13 @@ const ls = {
 
 export const kayitAnahtari = (m: { role: string; at: string; text: string }) => `${m.role}|${m.at}|${m.text.slice(0, 80)}`;
 
+const bozukJson = (m: { role: string; text: string }) => m.role === 'assistant' && /^\s*(```(?:json)?\s*)?[{\[]/.test(m.text);
+
 export function arsivOku(): ArsivKaydi[] {
   try {
     const j = JSON.parse(ls.al(ANAHTAR) ?? '[]');
-    return Array.isArray(j) ? j.filter(m => m && typeof m.text === 'string' && typeof m.at === 'string' && (m.role === 'user' || m.role === 'assistant')) : [];
+    // Yarım kalmış ham JSON cevapları ("```json { \"s…") bozuk kayıttır: gösterme
+    return Array.isArray(j) ? j.filter(m => m && typeof m.text === 'string' && typeof m.at === 'string' && (m.role === 'user' || m.role === 'assistant') && !bozukJson(m)) : [];
   } catch { return []; }
 }
 
@@ -39,7 +42,7 @@ const kaydaCevir = (m: StoredMessage): ArsivKaydi => {
 export function arsivEkle(yeni: StoredMessage[]): ArsivKaydi[] {
   const mevcut = arsivOku();
   const var_ = new Set(mevcut.map(kayitAnahtari));
-  const eklenecek = yeni.filter(m => m.text && !var_.has(kayitAnahtari(m))).map(kaydaCevir);
+  const eklenecek = yeni.filter(m => m.text && !bozukJson(m) && !var_.has(kayitAnahtari(m))).map(kaydaCevir);
   if (!eklenecek.length) return mevcut;
   let liste = [...mevcut, ...eklenecek].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-EN_FAZLA);
   // Depolama dolarsa en eski yarısı atılır (en yeniler kalır)
