@@ -49,8 +49,130 @@ export function manifestYamala(xml) {
     blok += `    <uses-feature android:name="${f}" android:required="false" />\n`;
     eklenen.push(f);
   }
+  // Android 11+: uygulama, telefondaki metin okuma motorlarını ancak bu sorguyla görebilir (TextToSpeech için şart)
+  if (!xml.includes('android.intent.action.TTS_SERVICE')) {
+    blok += '    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n';
+    eklenen.push('TTS_SERVICE sorgusu');
+  }
   if (!blok) return { xml, eklenen };
   const i = xml.lastIndexOf('</manifest>');
   if (i < 0) throw new Error('AndroidManifest.xml beklenen biçimde değil (</manifest> bulunamadı).');
   return { xml: xml.slice(0, i) + blok + xml.slice(i), eklenen };
+}
+
+/**
+ * MainActivity.java: telefonun metin okuma motorunu (TextToSpeech) sayfaya `JarvisTTS` adıyla açar.
+ * Android WebView'ün Web Speech (speechSynthesis) desteği bozuk olduğundan, Gemini/Groq gibi sağlayıcılarda
+ * (sunucu sesi yok) Jarvis'in sesli cevapları ancak buradan çıkar. Web tarafı: web/src/lib/speech.ts (speakNative).
+ * Olaylar sayfaya window.__jarvisTts(id, 'basla' | 'bitti' | 'hata') ile bildirilir.
+ */
+export function mainActivityKaynagi(paket) {
+  return `package ${paket};
+
+import android.content.Context;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import com.getcapacitor.BridgeActivity;
+import java.util.ArrayList;
+import java.util.Locale;
+
+public class MainActivity extends BridgeActivity {
+  private JarvisTts tts;
+
+  @Override
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    WebView web = getBridge().getWebView();
+    tts = new JarvisTts(this, web);
+    web.addJavascriptInterface(tts, "JarvisTTS");
+  }
+
+  @Override
+  public void onDestroy() {
+    if (tts != null) tts.kapat();
+    super.onDestroy();
+  }
+
+  /** Sayfadan çağrılır (window.JarvisTTS). Durumlar: baslatiliyor, hazir, turkce-yok, hata. */
+  public static class JarvisTts {
+    private final WebView web;
+    private final ArrayList<Runnable> bekleyen = new ArrayList<>();
+    private TextToSpeech motor;
+    private volatile String durum = "baslatiliyor";
+
+    JarvisTts(Context ctx, WebView web) {
+      this.web = web;
+      motor = new TextToSpeech(ctx.getApplicationContext(), status -> {
+        String yeni;
+        if (status != TextToSpeech.SUCCESS) {
+          yeni = "hata";
+        } else {
+          int r = motor.setLanguage(Locale.forLanguageTag("tr-TR"));
+          yeni = (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) ? "turkce-yok" : "hazir";
+          motor.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String id) { haber(id, "basla"); }
+            @Override public void onDone(String id) { haber(id, "bitti"); }
+            @Override public void onStop(String id, boolean kesildi) { haber(id, "bitti"); }
+            @Override public void onError(String id) { haber(id, "hata"); }
+          });
+        }
+        ArrayList<Runnable> isler;
+        synchronized (bekleyen) {
+          durum = yeni;
+          isler = new ArrayList<>(bekleyen);
+          bekleyen.clear();
+        }
+        for (Runnable is : isler) is.run();
+      });
+    }
+
+    @JavascriptInterface
+    public String durum() { return durum; }
+
+    @JavascriptInterface
+    public boolean konusuyor() { return motor != null && motor.isSpeaking(); }
+
+    @JavascriptInterface
+    public void konus(final String id, final String metin, final float hiz, final float perde) {
+      final String kimlik = id == null ? "" : id.replaceAll("[^A-Za-z0-9_-]", "");
+      Runnable is = () -> {
+        if (!"hazir".equals(durum)) { haber(kimlik, "hata"); return; }
+        motor.setSpeechRate(hiz > 0 ? hiz : 1f);
+        motor.setPitch(perde > 0 ? perde : 1f);
+        String kesik = metin == null ? "" : metin;
+        int sinir = TextToSpeech.getMaxSpeechInputLength();
+        if (kesik.length() > sinir) kesik = kesik.substring(0, sinir);
+        if (motor.speak(kesik, TextToSpeech.QUEUE_ADD, null, kimlik) == TextToSpeech.ERROR) haber(kimlik, "hata");
+      };
+      synchronized (bekleyen) {
+        if ("baslatiliyor".equals(durum)) { bekleyen.add(is); return; }
+      }
+      is.run();
+    }
+
+    @JavascriptInterface
+    public void durdur() { if (motor != null) motor.stop(); }
+
+    void haber(String id, String olay) {
+      final String js = "window.__jarvisTts&&window.__jarvisTts('" + id + "','" + olay + "')";
+      web.post(() -> web.evaluateJavascript(js, null));
+    }
+
+    void kapat() {
+      if (motor != null) { motor.stop(); motor.shutdown(); }
+    }
+  }
+}
+`;
+}
+
+/** Var olan MainActivity.java'yı (cap add'in ürettiği boş sınıf) Jarvis'inkiyle değiştirir; paket adı korunur. Idempotent. */
+export function mainActivityYamala(kaynak) {
+  if (kaynak.includes('JarvisTTS')) return { kaynak, degisti: false };
+  const m = /^\s*package\s+([\w.]+)\s*;/m.exec(kaynak);
+  if (!m) throw new Error('MainActivity.java beklenen biçimde değil (package satırı bulunamadı).');
+  return { kaynak: mainActivityKaynagi(m[1]), degisti: true };
 }

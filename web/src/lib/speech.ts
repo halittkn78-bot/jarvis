@@ -337,7 +337,47 @@ class VoiceEngine {
     return this.speakBrowser(text);
   }
 
+  /** Android uygulaması (mobile/): telefonun kendi metin okuma motoru "JarvisTTS" adıyla sayfaya açılır.
+   *  Android WebView'ün speechSynthesis'i bozuk olduğundan uygulamada sesli cevap buradan çıkar. */
+  private nativeTts(): JarvisTtsKopru | null {
+    const t = (window as unknown as { JarvisTTS?: JarvisTtsKopru }).JarvisTTS;
+    return t && typeof t.durum === 'function' ? t : null;
+  }
+  private nativeSeq = 0;
+  private nativeBekleyen = new Map<string, () => void>();
+  private nativeUyardi = false;
+
+  private speakNative(nt: JarvisTtsKopru, text: string, tip?: string): Promise<void> {
+    // Yerel taraf olayları buraya bildirir: başladı / bitti / hata
+    window.__jarvisTts = (id, olay) => {
+      if (olay === 'basla') this.onPlay?.();
+      else this.nativeBekleyen.get(id)?.();
+    };
+    return new Promise(resolve => {
+      const id = 'u' + ++this.nativeSeq;
+      const done = () => { this.nativeBekleyen.delete(id); this.speakingBrowser = false; resolve(); };
+      this.nativeBekleyen.set(id, done);
+      this.cancelCurrent = done;
+      this.speakingBrowser = true;
+      nt.konus(id, text, this.rate, tip === 'tr-kadin' ? 1.12 : 0.95);
+      // Olay gelmezse takılmasın
+      setTimeout(() => this.nativeBekleyen.has(id) && done(), 8000 + text.length * 150);
+    });
+  }
+
   private speakBrowser(text: string, tip?: string): Promise<void> {
+    const nt = this.nativeTts();
+    if (nt) {
+      const d = nt.durum();
+      if (d === 'hazir' || d === 'baslatiliyor') return this.speakNative(nt, text, tip);
+      if (!this.nativeUyardi) {
+        this.nativeUyardi = true;
+        this.onFallback?.(d === 'turkce-yok'
+          ? 'Telefonda Türkçe ses yok: Ayarlar → Genel yönetim → Dil → Metin okuma bölümünden Türkçe sesi indir.'
+          : 'Telefonun metin okuma motoru açılamadı.');
+      }
+      return new Promise(r => setTimeout(r, Math.min(8000, Math.max(1500, text.length * 60))));
+    }
     if (!('speechSynthesis' in window)) return new Promise(r => setTimeout(r, Math.max(1500, text.length * 55)));
     return new Promise(resolve => {
       const u = new SpeechSynthesisUtterance(text);
@@ -372,12 +412,22 @@ class VoiceEngine {
     this.gen++;
     this.audio.pause();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
+    try { this.nativeTts()?.durdur(); } catch { /* yok say */ }
     this.speakingBrowser = false;
     const c = this.cancelCurrent;
     this.cancelCurrent = null;
     c?.();
   }
 }
+
+/** Android kabuğunun (mobile/scripts/lib.mjs → MainActivity) açtığı metin okuma köprüsü */
+interface JarvisTtsKopru {
+  /** 'hazir' | 'baslatiliyor' | 'turkce-yok' | 'hata' */
+  durum(): string;
+  konus(id: string, metin: string, hiz: number, perde: number): void;
+  durdur(): void;
+}
+declare global { interface Window { __jarvisTts?: (id: string, olay: string) => void } }
 
 export const voice = new VoiceEngine();
 

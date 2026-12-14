@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { manifestYamala, plistYamala } from './lib.mjs';
+import { mainActivityKaynagi, mainActivityYamala, manifestYamala, plistYamala } from './lib.mjs';
 
 const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -152,4 +152,49 @@ test('ikonlar ve imza dosyası yerinde, iş akışı bunlara bakıyor', () => {
   const akis = fs.readFileSync(path.join(kok, '..', '.github', 'workflows', 'android-apk.yml'), 'utf8');
   assert.ok(akis.includes('imza/debug.keystore'));
   assert.ok(akis.includes('assembleDebug'));
+});
+
+test('Android: metin okuma motoru sorgusu eklenir (Android 11+ için şart), tekrarlanmaz', () => {
+  const bir = manifestYamala(MANIFEST);
+  assert.ok(bir.eklenen.includes('TTS_SERVICE sorgusu'));
+  assert.match(bir.xml, /<queries>\s*<intent>\s*<action android:name="android\.intent\.action\.TTS_SERVICE" \/>\s*<\/intent>\s*<\/queries>/);
+  assert.equal((manifestYamala(bir.xml).xml.match(/TTS_SERVICE/g) || []).length, 1);
+});
+
+const BOS_MAIN = `package io.github.halittkn78bot.jarvis;
+
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {}
+`;
+
+test('Android: MainActivity metin okuma köprüsüyle değişir, paket korunur, ikinci çalıştırma değiştirmez', () => {
+  const bir = mainActivityYamala(BOS_MAIN);
+  assert.equal(bir.degisti, true);
+  assert.match(bir.kaynak, /^package io\.github\.halittkn78bot\.jarvis;/);
+  assert.match(bir.kaynak, /addJavascriptInterface\(tts, "JarvisTTS"\)/);
+  assert.match(bir.kaynak, /public class MainActivity extends BridgeActivity/);
+  const iki = mainActivityYamala(bir.kaynak);
+  assert.equal(iki.degisti, false);
+  assert.equal(iki.kaynak, bir.kaynak);
+  assert.equal(mainActivityKaynagi('a.b').split('{').length, mainActivityKaynagi('a.b').split('}').length, 'süslü parantezler dengeli');
+  assert.throws(() => mainActivityYamala('class X {}'), /MainActivity\.java/);
+});
+
+test('Android köprüsü ile web istemcisi aynı adları ve durumları kullanır', () => {
+  const java = mainActivityKaynagi('a.b');
+  const ts = fs.readFileSync(path.join(kok, '..', 'web', 'src', 'lib', 'speech.ts'), 'utf8');
+  // sayfaya açılan nesne ve olay işlevi
+  assert.ok(java.includes('"JarvisTTS"') && ts.includes('JarvisTTS'));
+  assert.ok(java.includes('__jarvisTts') && ts.includes('__jarvisTts'));
+  // Java'nın döndürdüğü durumlar web tarafında karşılanıyor
+  for (const d of ['hazir', 'baslatiliyor', 'turkce-yok']) assert.ok(java.includes(`"${d}"`) && ts.includes(`'${d}'`), d);
+  assert.ok(java.includes('"hata"'));
+  // web tarafının çağırdığı yöntemler Java'da var
+  for (const m of ['durum', 'konus', 'durdur']) {
+    assert.match(java, new RegExp(`@JavascriptInterface\\s+public \\w+ ${m}\\(`), m);
+    assert.ok(ts.includes(`${m}(`), m);
+  }
+  // Olaylar: Java 'basla' ve 'bitti' yollar, web 'basla'yı dinler
+  assert.ok(java.includes('"basla"') && java.includes('"bitti"') && ts.includes("'basla'"));
 });

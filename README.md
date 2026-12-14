@@ -84,6 +84,7 @@ Kabuk `mobile/` klasöründedir (Capacitor 9). Mikrofon, kamera ve internet izin
 - Bu kabuk gerçek bir telefonda henüz denenmedi (yazıldığı ortamda Android SDK ve ağ yoktu). Adres ekranı, bağlanma mantığı, izin yamaları ve yapılandırma testlerle doğrulandı; ilk derlemede küçük düzeltmeler gerekebilir. Özellikle iki noktaya bak: uygulama yazdığın herhangi bir adrese gidebiliyor mu (`allowNavigation` kalıpları Capacitor dokümanında belgelenmemiş; olmazsa Android adresi telefonun tarayıcısında açar) ve arayüz durum çubuğunun altında kalıyor mu.
 - APK debug imzalıdır. İmza anahtarı repodadır (`mobile/imza/debug.keystore`, standart debug anahtarı gibi herkesin bildiği parolayla), böylece her derleme silmeden güncellenir. Bu kişisel kullanım içindir. Capacitor dokümanı `server.url` ve `allowNavigation` yöntemlerini üretim için önermiyor; uygulama mağazalarında yayınlamak istersen kendi imzanı ve tam bir inceleme sürecini hesaba kat.
 - iOS için derleme bir Mac gerektirir; kurulum APK gibi telefondan yapılamaz.
+- **Sesli cevap (Android):** Gemini/Groq gibi sağlayıcılarda sunucu sesi yoktur. Android WebView'ün `speechSynthesis`'i bozuk olduğundan APK, telefonun kendi metin okuma motorunu sayfaya `JarvisTTS` olarak açar (`mobile/scripts/lib.mjs`). Telefonda Türkçe ses kurulu olmalıdır (Ayarlar → Genel yönetim → Dil → Metin okuma); yoksa Jarvis bunu ekranda söyler.
 
 ## Bilgisayarsız kullanım (Render'da ücretsiz sunucu) ☁️
 
