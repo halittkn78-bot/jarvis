@@ -112,7 +112,7 @@ beyinYukle();
 
 export class RouteLLMError extends Error {
   constructor(public status: number, public body: string) {
-    super(`Model servisi ${status}: ${body.slice(0, 300)}`);
+    super(`Model servisi ${status}: ${body.slice(0, 420)}`);
   }
 }
 
@@ -153,6 +153,36 @@ export function geminiGovde(body: object): object {
   return { ...body, messages: cikis };
 }
 
+let sonTeshis = 0;
+/** Gemini 400 verince: aynı anahtar/modelle en sade isteklerden gerçek isteğe doğru dener (en çok dakikada bir). Sonuç: kısa metin. */
+async function geminiTeshis(govde: object): Promise<string> {
+  if (Date.now() - sonTeshis < 60_000) return '[teşhis: az önce yapıldı]';
+  sonTeshis = Date.now();
+  const b = govde as { model?: string; messages?: ChatMessage[] };
+  const sistem = b.messages?.find(m => m.role === 'system');
+  const dene = async (ad: string, messages: unknown[], akis: boolean) => {
+    try {
+      const r = await fetch(BASE_URL + '/chat/completions', {
+        method: 'POST', headers: { ...yetki(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: b.model, messages, stream: akis }), signal: AbortSignal.timeout(20_000),
+      });
+      const durum = r.ok ? 'OK' : String(r.status);
+      await r.body?.cancel().catch(() => {});
+      return `${ad}=${durum}`;
+    } catch { return `${ad}=ağ`; }
+  };
+  const merhaba = { role: 'user', content: 'Merhaba' };
+  const sonuc = await Promise.all([
+    dene('sade', [merhaba], false),
+    dene('akış', [merhaba], true),
+    dene('gerçek-sistem', [...(sistem ? [sistem] : []), merhaba], false),
+    dene('gerçek-mesajlar', (b.messages ?? [merhaba]) as unknown[], false),
+  ]);
+  const t = `[teşhis ${b.model}: ${sonuc.join(' ')}]`;
+  console.warn('[gemini]', t);
+  return t;
+}
+
 export interface StreamResult {
   content: string;
   tool_calls: NonNullable<ChatMessage['tool_calls']>;
@@ -187,7 +217,12 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
     res = await gonder(govde);
     if (res.ok) console.warn('[gemini] araçsız istek çalıştı: araç şeması ya da araç geçmişi 400 nedeniydi');
   }
-  if (!res.ok || !res.body) throw new RouteLLMError(res.status, await res.text());
+  if (!res.ok || !res.body) {
+    const metin = await res.text();
+    // Gemini 400'ünün nedeni Google'ın cevabından anlaşılmıyor: birkaç sade istekle nerede koptuğunu hata yazısına ekle.
+    if (gemini && res.status === 400 && typeof g.tool_choice !== 'object') throw new RouteLLMError(400, `${metin.slice(0, 200)} ${await geminiTeshis(govde)}`);
+    throw new RouteLLMError(res.status, metin);
+  }
   const dec = new TextDecoder();
   let buf = '';
   let content = '';
