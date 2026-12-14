@@ -453,12 +453,6 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     const content = res.content;
     const parsed = extractJson(content);
 
-    // Model içerik filtresine takıldıysa sessiz kalma: kullanıcıya söyle
-    if (!content.trim() && res.finish === 'content_filter') {
-      enqueue({ ses: 'Model bu isteği güvenlik filtresiyle engelledi efendim; cevap veremiyorum.', gorsel: { tip: 'ikon', ikon: 'sparkles', baslik: 'Jarvis' } });
-      return finish('');
-    }
-
     // Bilinen sorun: bazı modeller araç çağrısını düz metin olarak yazıyor.
     if (isBrief && !toolText && !parser.count && /get_news/.test(content) && !parsed?.sahneler) {
       const out = await runTool('get_news', '{}', log);
@@ -473,6 +467,11 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     all.slice(parser.count).forEach(enqueue);
 
     if (!parser.count && !all.length) {
+      // Model güvenlik filtresine takıldıysa (boş ya da yarım cevap): yeniden denemek boşuna, kullanıcıya açıkça söyle
+      if (res.finish === 'content_filter') {
+        enqueue({ ses: 'Model bu isteği güvenlik filtresiyle engelledi efendim; bu konuda yardımcı olamıyorum.', gorsel: { tip: 'ikon', ikon: 'sparkles', baslik: 'Jarvis' } });
+        return finish('');
+      }
       if (!retriedJson) {
         retriedJson = true;
         console.warn(`JSON alınamadı, yeniden isteniyor: ${content.slice(0, 160).replace(/\s+/g, ' ')}`);
@@ -485,9 +484,12 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
         continue;
       }
       // Son çare: düz metni tek sahne olarak göster (metin de yoksa sessiz kalma).
-      enqueue({ ses: content.trim() ? content.slice(0, 400) : 'Model cevap üretemedi efendim; lütfen tekrar söyler misiniz?', gorsel: { tip: 'ikon', ikon: 'sparkles', baslik: 'Jarvis' } });
+      // Yarım kalmış JSON'u (```json { "s…) ham hâliyle gösterme/seslendirme
+      const duz = content.trim();
+      const jsonGibi = /^(```(?:json)?\s*)?[{\[]/.test(duz);
+      enqueue({ ses: !duz ? 'Model cevap üretemedi efendim; lütfen tekrar söyler misiniz?' : jsonGibi ? 'Cevap yarıda kesildi efendim; lütfen tekrar söyler misiniz?' : duz.slice(0, 400), gorsel: { tip: 'ikon', ikon: 'sparkles', baslik: 'Jarvis' } });
       if (fal) enqueue(FAL_FINAL);
-      return finish(content);
+      return finish(jsonGibi ? '' : content);
     }
     // Model fotoğrafta telve görüp fal baktıysa ("fal": true) son cümle yine sunucudan
     if (fal || parsed?.fal === true) enqueue(FAL_FINAL);
