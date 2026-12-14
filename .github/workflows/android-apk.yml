@@ -58,7 +58,16 @@ jobs:
         working-directory: mobile/android
         run: |
           yes | "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          ./gradlew --no-daemon assembleDebug
+          set +e
+          ./gradlew --no-daemon assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          KOD=${PIPESTATUS[0]}
+          if [ "$KOD" -ne 0 ]; then
+            # Derleme hatalarını tek bir açıklama olarak yaz (günlük dosyasına erişilemeyen yerlerden de okunabilsin)
+            grep -E -A3 "error:|What went wrong|Execution failed|cannot find symbol" "$RUNNER_TEMP/gradle.log" | head -c 6000 > "$RUNNER_TEMP/hata.txt" || true
+            MESAJ=$(sed -e 's/%/%25/g' -e 's/\r//g' "$RUNNER_TEMP/hata.txt" | awk 'BEGIN{ORS="%0A"}{print}')
+            echo "::error title=Gradle derleme hatası::${MESAJ}"
+            exit "$KOD"
+          fi
 
       - name: İmzayı doğrula
         # Her derlemede aynı imza şart: imza değişirse Android "paket çakışıyor" deyip güncellemeyi reddeder.

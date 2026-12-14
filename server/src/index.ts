@@ -10,6 +10,7 @@ import { buildDashboard } from './dashboard.js';
 import { IMG_DIR } from './imagegen.js';
 import { CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
 import { olgunAyarla } from './olgun.js';
+import { initTelefon, telefonRouter } from './telefon.js';
 import { hitapDuzelt, sttVar, transcribe, STT_MODEL } from './stt.js';
 import { beyinRouter } from './beyin.js';
 import { gokNote, gokRouter, initGok, setGokRequest, type GokBaglam } from './gok.js';
@@ -128,6 +129,13 @@ function presence() {
   return DEVICES.filter(d => [...clients.values()].some(c => c.device === d && c.role === 'screen'));
 }
 initCameras({ broadcast, sendTo });
+// Telefon kontrolü: komut ekran istemcilerine yazılır, Android köprüsü olan (telefon uygulaması) işler, diğerleri yok sayar.
+// Yeniden gönderilmez (olay tamponuna girmez: aynı komut ikinci kez çalışmasın).
+initTelefon(e => {
+  let n = 0;
+  for (const c of clients.values()) if (c.role === 'screen') { c.res.write(`data: ${JSON.stringify(e)}\n\n`); n++; }
+  return n;
+});
 initHome(broadcast);
 initLab(broadcast);
 initGok(broadcast);
@@ -289,6 +297,7 @@ app.post('/api/settings', (req, res) => {
 app.use(cameraRouter());
 
 // ---------- Beyin (sağlayıcı + anahtar; Ayarlar → Beyin) ----------
+app.use(telefonRouter());
 app.use(gokRouter());
 app.use(bekciRouter());
 app.use(toplantiRouter());

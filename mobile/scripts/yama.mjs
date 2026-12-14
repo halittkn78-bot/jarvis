@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gradleImzaYamala, mainActivityYamala, manifestYamala, plistYamala } from './lib.mjs';
+import { ERISILEBILIRLIK_XML, erisilebilirlikKaynagi, stringsYamala, telefonKopruKaynagi } from './telefon.mjs';
 
 const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hedefler = [
@@ -28,12 +29,32 @@ for (const h of hedefler) {
 const javaKok = path.join(kok, 'android', 'app', 'src', 'main', 'java');
 const bul = d => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? bul(path.join(d, e.name)) : e.name === 'MainActivity.java' ? [path.join(d, e.name)] : []) : [];
 for (const dosya of bul(javaKok)) {
-  const { kaynak, degisti } = mainActivityYamala(fs.readFileSync(dosya, 'utf8'));
+  const eski = fs.readFileSync(dosya, 'utf8');
+  const { kaynak, degisti } = mainActivityYamala(eski);
+  // Telefon kontrolü (MainActivity'nin yanına) ve erişilebilirlik servisi: her çalıştırmada güncel kaynakla yazılır
+  const paket = /^\s*package\s+([\w.]+)\s*;/m.exec(eski)?.[1];
+  if (!paket) throw new Error('MainActivity.java: package satırı bulunamadı.');
+  const klasor = path.dirname(dosya);
+  fs.writeFileSync(path.join(klasor, 'JarvisTelefon.java'), telefonKopruKaynagi(paket));
+  fs.writeFileSync(path.join(klasor, 'JarvisAccessibility.java'), erisilebilirlikKaynagi(paket));
+  console.log('Android: JarvisTelefon.java ve JarvisAccessibility.java yazıldı (telefon kontrolü)');
   if (degisti) {
     fs.writeFileSync(dosya, kaynak);
-    console.log(`Android: ${path.relative(kok, dosya)} metin okuma köprüsüyle yazıldı`);
+    console.log(`Android: ${path.relative(kok, dosya)} metin okuma ve telefon köprüsüyle yazıldı`);
   } else {
     console.log('Android: MainActivity zaten yamalı');
+  }
+}
+// Android: erişilebilirlik servisi ayarı (res/xml) ve açıklama dizgisi (res/values/strings.xml)
+const resKok = path.join(kok, 'android', 'app', 'src', 'main', 'res');
+if (fs.existsSync(resKok)) {
+  fs.mkdirSync(path.join(resKok, 'xml'), { recursive: true });
+  fs.writeFileSync(path.join(resKok, 'xml', 'jarvis_erisilebilirlik.xml'), ERISILEBILIRLIK_XML);
+  const stringsDosyasi = path.join(resKok, 'values', 'strings.xml');
+  if (fs.existsSync(stringsDosyasi)) {
+    const { xml, degisti } = stringsYamala(fs.readFileSync(stringsDosyasi, 'utf8'));
+    if (degisti) fs.writeFileSync(stringsDosyasi, xml);
+    console.log(degisti ? 'Android: erişilebilirlik açıklaması strings.xml\'e eklendi' : 'Android: strings.xml zaten tamam');
   }
 }
 // Android: build.gradle (debug imzası repodaki sabit anahtardan; yoksa her derleme rastgele imzayla çıkar ve güncelleme reddedilir)

@@ -30,6 +30,9 @@ const ANDROID_IZINLERI = [
   'android.permission.RECORD_AUDIO',
   'android.permission.CAMERA',
   'android.permission.MODIFY_AUDIO_SETTINGS',
+  // Telefon kontrolü: alarm/zamanlayıcı kurma ve rehberde isim arama
+  'com.android.alarm.permission.SET_ALARM',
+  'android.permission.READ_CONTACTS',
 ];
 // Kamera/mikrofon "zorunlu değil": yoksa uygulama yine kurulur
 const ANDROID_OZELLIKLERI = ['android.hardware.camera', 'android.hardware.microphone'];
@@ -49,16 +52,51 @@ export function manifestYamala(xml) {
     blok += `    <uses-feature android:name="${f}" android:required="false" />\n`;
     eklenen.push(f);
   }
-  // Android 11+: uygulama, telefondaki metin okuma motorlarını ancak bu sorguyla görebilir (TextToSpeech için şart)
+  // Android 11+: uygulama, diğer uygulamaları ve servisleri ancak bu sorgularla görebilir.
+  //  - TTS_SERVICE: telefondaki metin okuma motorları (TextToSpeech için şart)
+  //  - LAUNCHER: kurulu uygulamaların listesi (telefon kontrolünde "X uygulamasını aç")
+  const sorgular = [];
   if (!xml.includes('android.intent.action.TTS_SERVICE')) {
-    blok += '    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n';
+    sorgular.push('        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n');
     eklenen.push('TTS_SERVICE sorgusu');
   }
-  if (!blok) return { xml, eklenen };
-  const i = xml.lastIndexOf('</manifest>');
+  if (!xml.includes(LAUNCHER_ISARETI)) {
+    sorgular.push(`        <!-- ${LAUNCHER_ISARETI} -->\n        <intent>\n            <action android:name="android.intent.action.MAIN" />\n            <category android:name="android.intent.category.LAUNCHER" />\n        </intent>\n`);
+    eklenen.push('LAUNCHER sorgusu');
+  }
+  let sonuc = xml;
+  if (sorgular.length) {
+    const q = sonuc.lastIndexOf('</queries>');
+    if (q >= 0) sonuc = sonuc.slice(0, q) + sorgular.join('') + '    ' + sonuc.slice(q); // var olan <queries> bloğuna eklenir
+    else blok += `    <queries>\n${sorgular.join('')}    </queries>\n`;
+  }
+  // Erişilebilirlik servisi (ekranı okuma/dokunma): <application> içine
+  if (!sonuc.includes('JarvisAccessibility')) {
+    const a = sonuc.lastIndexOf('</application>');
+    if (a < 0) throw new Error('AndroidManifest.xml beklenen biçimde değil (</application> bulunamadı).');
+    sonuc = sonuc.slice(0, a) + ERISILEBILIRLIK_SERVISI + sonuc.slice(a);
+    eklenen.push('Erişilebilirlik servisi');
+  }
+  if (!blok && sonuc === xml) return { xml, eklenen };
+  const i = sonuc.lastIndexOf('</manifest>');
   if (i < 0) throw new Error('AndroidManifest.xml beklenen biçimde değil (</manifest> bulunamadı).');
-  return { xml: xml.slice(0, i) + blok + xml.slice(i), eklenen };
+  return { xml: sonuc.slice(0, i) + blok + sonuc.slice(i), eklenen };
 }
+
+const LAUNCHER_ISARETI = 'jarvis-launcher-sorgusu';
+const ERISILEBILIRLIK_SERVISI = `        <service
+            android:name=".JarvisAccessibility"
+            android:exported="false"
+            android:label="Jarvis"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/jarvis_erisilebilirlik" />
+        </service>
+    `;
 
 /**
  * MainActivity.java: telefonun metin okuma motorunu (TextToSpeech) sayfaya `JarvisTTS` adıyla açar.
@@ -91,6 +129,17 @@ public class MainActivity extends BridgeActivity {
     web.getSettings().setMediaPlaybackRequiresUserGesture(false);
     tts = new JarvisTts(this, web);
     web.addJavascriptInterface(tts, "JarvisTTS");
+    // Telefon kontrolü: sunucudaki model komut verir, bu köprü uygulamayı açar/arar/okur/dokunur (bkz. JarvisTelefon.java)
+    web.addJavascriptInterface(new JarvisTelefon(this, web), "JarvisTelefon");
+  }
+
+  @Override
+  public void onPause() {
+    super.onPause();
+    // Telefon kontrol edilirken başka uygulamaya geçilir; sayfa komut almaya ve sonuç bildirmeye devam etsin
+    if (JarvisAccessibility.ornek != null) {
+      try { getBridge().getWebView().resumeTimers(); } catch (Exception e) { /* yok say */ }
+    }
   }
 
   @Override

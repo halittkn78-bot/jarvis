@@ -7,6 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { ERISILEBILIRLIK_XML, erisilebilirlikKaynagi, stringsYamala, telefonKopruKaynagi } from './telefon.mjs';
 import { GRADLE_IMZA_ISARETI, gradleImzaYamala, mainActivityKaynagi, mainActivityYamala, manifestYamala, plistYamala } from './lib.mjs';
 
 const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -157,7 +158,7 @@ test('ikonlar ve imza dosyası yerinde, iş akışı bunlara bakıyor', () => {
 test('Android: metin okuma motoru sorgusu eklenir (Android 11+ için şart), tekrarlanmaz', () => {
   const bir = manifestYamala(MANIFEST);
   assert.ok(bir.eklenen.includes('TTS_SERVICE sorgusu'));
-  assert.match(bir.xml, /<queries>\s*<intent>\s*<action android:name="android\.intent\.action\.TTS_SERVICE" \/>\s*<\/intent>\s*<\/queries>/);
+  assert.match(bir.xml, /<queries>\s*<intent>\s*<action android:name="android\.intent\.action\.TTS_SERVICE" \/>\s*<\/intent>/);
   assert.equal((manifestYamala(bir.xml).xml.match(/TTS_SERVICE/g) || []).length, 1);
 });
 
@@ -238,4 +239,77 @@ test('Android: sunucu sesi dokunmadan çalar, cihaz sesi en kaliteli Türkçe se
   assert.match(java, /getQuality\(\)/);
   assert.match(java, /motor\.setVoice\(secilen\)/);
   assert.match(java, /"notInstalled"/);
+});
+
+test('Telefon kontrolü: manifest izinleri, tek <queries> bloğu ve erişilebilirlik servisi eklenir, tekrarlanmaz', () => {
+  const bir = manifestYamala(MANIFEST);
+  for (const p of ['com.android.alarm.permission.SET_ALARM', 'android.permission.READ_CONTACTS', 'Erişilebilirlik servisi', 'LAUNCHER sorgusu'])
+    assert.ok(bir.eklenen.includes(p), p);
+  assert.equal((bir.xml.match(/<queries>/g) || []).length, 1, 'tek <queries> bloğu (TTS + LAUNCHER birlikte)');
+  assert.match(bir.xml, /<queries>[\s\S]*TTS_SERVICE[\s\S]*category android:name="android\.intent\.category\.LAUNCHER"[\s\S]*<\/queries>/);
+  assert.match(bir.xml, /<service[\s\S]*android:name="\.JarvisAccessibility"[\s\S]*android:exported="false"[\s\S]*android\.permission\.BIND_ACCESSIBILITY_SERVICE[\s\S]*@xml\/jarvis_erisilebilirlik[\s\S]*<\/service>\s*<\/application>/);
+  const iki = manifestYamala(bir.xml);
+  assert.deepEqual(iki.eklenen, []);
+  assert.equal(iki.xml, bir.xml);
+});
+
+test('Telefon kontrolü: önceden yamalı (yalnız TTS sorgulu) manifest tek bloğa genişler', () => {
+  const eski = MANIFEST.replace('</manifest>', '    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n</manifest>');
+  const yeni = manifestYamala(eski);
+  assert.equal((yeni.xml.match(/<queries>/g) || []).length, 1);
+  assert.ok(yeni.eklenen.includes('LAUNCHER sorgusu') && !yeni.eklenen.includes('TTS_SERVICE sorgusu'));
+});
+
+test('Telefon kontrolü: erişilebilirlik ayar XML ve açıklama dizgisi', () => {
+  assert.match(ERISILEBILIRLIK_XML, /android:canRetrieveWindowContent="true"/);
+  assert.match(ERISILEBILIRLIK_XML, /android:canPerformGestures="true"/);
+  assert.match(ERISILEBILIRLIK_XML, /android:description="@string\/jarvis_erisilebilirlik_aciklama"/);
+  const bir = stringsYamala('<resources>\n    <string name="app_name">Jarvis</string>\n</resources>\n');
+  assert.equal(bir.degisti, true);
+  assert.match(bir.xml, /jarvis_erisilebilirlik_aciklama/);
+  assert.equal(stringsYamala(bir.xml).degisti, false);
+  assert.throws(() => stringsYamala('<x/>'), /strings\.xml/);
+});
+
+test('Telefon kontrolü: Java kaynakları paketle yazılır, yer tutucu kalmaz, parantezler dengeli', () => {
+  for (const k of [erisilebilirlikKaynagi('io.test.app'), telefonKopruKaynagi('io.test.app')]) {
+    assert.match(k, /^package io\.test\.app;/);
+    assert.ok(!k.includes('__PAKET__'));
+    assert.equal(k.split('{').length, k.split('}').length, 'süslü parantezler dengeli');
+    assert.equal(k.split('(').length, k.split(')').length, 'parantezler dengeli');
+    assert.ok(!k.includes('${'), 'JS şablonu sızmamış');
+  }
+});
+
+test('Telefon kontrolü: sunucu eylem listesi, Java anahtarları ve web köprüsü birbiriyle uyumlu', () => {
+  const java = telefonKopruKaynagi('a.b');
+  const sunucu = fs.readFileSync(path.join(kok, '..', 'server', 'src', 'telefon.ts'), 'utf8');
+  const liste = /TELEFON_EYLEMLERI = \[([\s\S]*?)\] as const/.exec(sunucu)[1].match(/'([a-z_]+)'/g).map(s => s.replace(/'/g, ''));
+  assert.ok(liste.length >= 20);
+  const javaEylemler = [...java.matchAll(/case "([a-z_]+)":/g)].map(m => m[1]);
+  for (const e of liste) assert.ok(javaEylemler.includes(e), `Java'da eylem yok: ${e}`);
+  // Java'da olup sunucuda olmayan (ayar_ac/muzik içindeki alt komutlar hariç) eylem kalmasın
+  const altKomutlar = new Set(['wifi', 'bluetooth', 'ses', 'ekran', 'uygulamalar', 'erisilebilirlik', 'pil', 'konum', 'ucak', 'jarvis_bilgisi', 'oynat', 'duraklat', 'sonraki', 'onceki', 'durdur', 'oynat_duraklat']);
+  for (const e of javaEylemler) assert.ok(liste.includes(e) || altKomutlar.has(e), `Sunucuda eylem yok: ${e}`);
+  // Web köprüsü: aynı ad ve çağrı biçimi
+  const api = fs.readFileSync(path.join(kok, '..', 'web', 'src', 'lib', 'api.ts'), 'utf8');
+  assert.ok(java.includes('window.__jarvisTelefon') && api.includes('__jarvisTelefon'));
+  assert.ok(api.includes('JarvisTelefon') && api.includes('kopru.calistir('));
+  assert.match(java, /@JavascriptInterface\s+public void calistir\(/);
+  assert.match(fs.readFileSync(path.join(kok, 'scripts', 'lib.mjs'), 'utf8'), /addJavascriptInterface\(new JarvisTelefon\(this, web\), "JarvisTelefon"\)/);
+});
+
+test('Telefon kontrolü: hassas dokunuşlar Evet/Hayır ister, şifre alanına yazılmaz', () => {
+  const k = erisilebilirlikKaynagi('a.b');
+  assert.match(k, /HASSAS\.matcher\(etiket\)\.find\(\)/);
+  assert.match(k, /onayIste\(/);
+  assert.match(k, /TYPE_ACCESSIBILITY_OVERLAY/);
+  assert.match(k, /isPassword\(\)/);
+  // nokta (x, y) ile dokunma da aynı denetimden geçer
+  assert.match(k, /noktadaki\(kok, x, y, 0\)/);
+  // HASSAS düzenli ifadesi gerçekten çalışıyor: aynı kalıbı JS'te yeniden kurup örnekle dene
+  const m = /Pattern\.compile\(\s*"(.*?)"\);/s.exec(k)[1].replaceAll('\\\\', '\\').replace('(?iu)', '');
+  const re = new RegExp(m.replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), 'iu');
+  for (const s of ['Gönder', 'Send', 'Öde', 'Satın al', 'Sil', 'Delete', 'Onayla', 'Ara', 'Çıkış yap', 'İzin ver', 'Yükle']) assert.ok(re.test(s), `hassas olmalı: ${s}`);
+  for (const s of ['Sohbetler', 'Geri', 'Mesaj yaz', 'Kamera', 'Ayarlar']) assert.ok(!re.test(s), `hassas olmamalı: ${s}`);
 });

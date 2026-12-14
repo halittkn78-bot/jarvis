@@ -107,6 +107,25 @@ export async function getVoices(): Promise<{ voices: VoiceOption[]; current: Voi
 }
 export const previewUrl = (id: string) => `/api/voices/preview?id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
 
+// ---------------------------------------------------------------- Telefon kontrolü (yalnızca Android uygulamasında)
+interface JarvisTelefonKopru { calistir(id: string, eylem: string, args: string): void }
+declare global { interface Window { JarvisTelefon?: JarvisTelefonKopru; __jarvisTelefon?: (id: string, ok: boolean, sonuc: string) => void } }
+
+const telefonPost = (yol: string, govde: object) => fetch(yol, { method: 'POST', headers: headers(), body: JSON.stringify(govde) }).catch(() => {});
+// Android köprüsü işi bitirince bunu çağırır; sonuç sunucuya (ve oradan modele) gider
+if (typeof window !== 'undefined') window.__jarvisTelefon = (id, ok, sonuc) => { void telefonPost('/api/telefon/sonuc', { id, ok, sonuc }); };
+const telefonGorulen = new Set<string>();
+/** Sunucudan gelen telefon komutunu Android köprüsüne verir. Köprü yoksa (tarayıcı) sessizce geçer: başka cihaz yapar. */
+export function telefonOlayi(e: { id: string; eylem: string; args?: Record<string, unknown> }) {
+  const kopru = typeof window !== 'undefined' ? window.JarvisTelefon : undefined;
+  if (!kopru || telefonGorulen.has(e.id)) return; // aynı komut ikinci kez çalışmasın
+  telefonGorulen.add(e.id);
+  setTimeout(() => telefonGorulen.delete(e.id), 180_000);
+  void telefonPost('/api/telefon/ack', { id: e.id });
+  try { kopru.calistir(e.id, e.eylem, JSON.stringify(e.args ?? {})); }
+  catch (err) { void telefonPost('/api/telefon/sonuc', { id: e.id, ok: false, sonuc: `Köprü hatası: ${String((err as Error)?.message ?? err)}` }); }
+}
+
 const OLGUN_ANAHTARI = 'jarvis.olgun';
 /**
  * Olgun konular modu tercihi bu cihazda da saklanır: ücretsiz sunucunun dosyaları uykuya dalıp uyanınca sıfırlanabilir,

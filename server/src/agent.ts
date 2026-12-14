@@ -396,8 +396,10 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
   const tools = isBrief ? TOOLS : TOOLS.filter(t => t.function.name !== 'get_news');
   let forceNews = isBrief;
   let retriedJson = false;
+  // Telefonu kullanmak çok adımlıdır (uygulama aç → ekranı oku → dokun → yaz → doğrula): telefon aracı çağrılınca tur sınırı genişler
+  let maxRounds = MAX_ROUNDS;
 
-  for (let round = 0; round < MAX_ROUNDS; round++) {
+  for (let round = 0; round < maxRounds; round++) {
     const body: any = { model, messages, tools, tool_choice: forceNews ? { type: 'function', function: { name: 'get_news' } } : 'auto' };
     log(round === 0 ? 'düşünüyor' : 'cevabı hazırlıyor');
 
@@ -419,6 +421,7 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     console.log(`[zaman] tur ${round + 1} · ilk token ${res.firstTokenMs ?? '—'} ms · bitiş ${res.totalMs} ms · ${res.tool_calls.length ? 'araç: ' + res.tool_calls.map(c => c.function.name).join(', ') : res.content.length + ' karakter'}`);
 
     if (res.tool_calls.length) {
+      if (res.tool_calls.some(c => c.function.name === 'telefon')) maxRounds = Math.max(maxRounds, 16);
       messages.push({ role: 'assistant', content: res.content || null, tool_calls: res.tool_calls });
       // Aynı turdaki araçlar birbirinden bağımsız: paralel çalışır, sonuçlar sırayla eklenir.
       const outs = await Promise.all(res.tool_calls.map(async call => {
