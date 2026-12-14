@@ -225,6 +225,8 @@ export interface RunOptions {
   progress: ToolProgress;
   /** Kamera/fotoğraf: data URL. Varsa görsel girdi destekli modele sorulur. */
   image?: string;
+  /** Geçmişteki bir kullanıcı mesajının fotoğrafı (bellekte tutulan son birkaç tane): takip sorularında model fotoğrafı unutmasın */
+  fotoBul?: (m: StoredMessage) => string | undefined;
   /** Uzay Laboratuvarı açıksa ekrandaki simülasyonun durumu (JSON) */
   lab?: string;
   /** Kitap sohbeti: kullanıcı mesajına eklenen not (bookAdvisor.ts) */
@@ -385,12 +387,22 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
       : isBrief
       ? `${text}\n\n[Sistem notu: Bu, gündem brifingi komutu. Gündem özeti protokolünü uygula.]`
       : text + LAB_NOTE + (opts.gok ?? '') + (opts.kitapNotu ?? '');
+  // Son 10 mesaj içindeki en yeni 2 fotoğraf yeniden eklenir: "bu neydi?", "rengi ne?" gibi takip soruları aynı fotoğrafa bakar
+  const gecmisFotolar = new Map<StoredMessage, string>();
+  for (const m of history.slice(-10).reverse()) {
+    if (gecmisFotolar.size >= 2) break;
+    const f = m.role === 'user' ? opts.fotoBul?.(m) : undefined;
+    if (f) gecmisFotolar.set(m, f);
+  }
   const messages: ChatMessage[] = [
     { role: 'system', content: buildSystemPrompt(contextVars(device, prevDevice)) },
-    ...history.slice(-24).map(m => ({ role: m.role, content: m.text }) as ChatMessage),
+    ...history.slice(-24).map(m => {
+      const foto = gecmisFotolar.get(m);
+      return (foto ? { role: m.role, content: [{ type: 'text', text: m.text }, { type: 'image_url', image_url: { url: foto } }] } : { role: m.role, content: m.text }) as ChatMessage;
+    }),
     { role: 'user', content: userContent },
   ];
-  const model = opts.image ? PHOTO_MODEL : CHAT_MODEL;
+  const model = opts.image || gecmisFotolar.size ? PHOTO_MODEL : CHAT_MODEL;
 
   // Komut yoksa haber aracı hiç sunulmaz: Jarvis kendiliğinden gündem anlatamaz. Diğer araçlar her zaman açık.
   // Her aracın çıktısı toolText'e eklenir; verifyVisual sayı/grafik/harita/alıntı görsellerini bu gerçek veriyle doğrular.
@@ -441,6 +453,12 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     const content = res.content;
     const parsed = extractJson(content);
 
+    // Model içerik filtresine takıldıysa sessiz kalma: kullanıcıya söyle
+    if (!content.trim() && res.finish === 'content_filter') {
+      enqueue({ ses: 'Model bu isteği güvenlik filtresiyle engelledi efendim; cevap veremiyorum.', gorsel: { tip: 'ikon', ikon: 'sparkles', baslik: 'Jarvis' } });
+      return finish('');
+    }
+
     // Bilinen sorun: bazı modeller araç çağrısını düz metin olarak yazıyor.
     if (isBrief && !toolText && !parser.count && /get_news/.test(content) && !parsed?.sahneler) {
       const out = await runTool('get_news', '{}', log);
@@ -458,7 +476,7 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
       if (!retriedJson) {
         retriedJson = true;
         console.warn(`JSON alınamadı, yeniden isteniyor: ${content.slice(0, 160).replace(/\s+/g, ' ')}`);
-        messages.push({ role: 'assistant', content });
+        if (content.trim()) messages.push({ role: 'assistant', content });
         // Model bu düzeltmeye "haklısınız, bundan sonra JSON vereceğim" diye cevap verip onu seslendiriyordu.
         messages.push({
           role: 'user',
@@ -466,8 +484,8 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
         });
         continue;
       }
-      // Son çare: düz metni tek sahne olarak göster.
-      enqueue({ ses: content.slice(0, 400), gorsel: { tip: 'ikon', ikon: 'sparkles', baslik: 'Jarvis' } });
+      // Son çare: düz metni tek sahne olarak göster (metin de yoksa sessiz kalma).
+      enqueue({ ses: content.trim() ? content.slice(0, 400) : 'Model cevap üretemedi efendim; lütfen tekrar söyler misiniz?', gorsel: { tip: 'ikon', ikon: 'sparkles', baslik: 'Jarvis' } });
       if (fal) enqueue(FAL_FINAL);
       return finish(content);
     }

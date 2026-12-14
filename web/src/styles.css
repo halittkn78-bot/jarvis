@@ -922,3 +922,5 @@ body.imlec-gizli, body.imlec-gizli * { cursor: none !important; }
 @keyframes sohbet-nokta { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 .sohbet-asagi { position: absolute; right: 16px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--accent); background: rgba(6, 13, 21, 0.9); color: var(--accent); font-size: 18px; box-shadow: 0 0 14px rgba(77, 225, 255, 0.25); }
 @media (min-width: 900px) and (min-aspect-ratio: 1/1) { .sohbet-liste { padding: 6px max(14px, calc((100% - 760px) / 2)) 10px; } }
+.balon.hata { border-color: rgba(255, 120, 100, 0.55); background: rgba(70, 20, 16, 0.6); }
+.balon.hata .balon-alt button { border-color: rgba(255, 120, 100, 0.6); color: #ffb3a6; }

@@ -192,13 +192,15 @@ export interface StreamResult {
   /** İsteğin gönderilmesinden ilk içerik/araç parçasına kadar geçen süre */
   firstTokenMs: number | null;
   totalMs: number;
+  /** Modelin bitiş nedeni (stop, length, content_filter…); akış bitiş işareti gelmeden koptuysa null */
+  finish: string | null;
 }
 
 /**
  * Akışlı sohbet isteği (`stream: true`). İçerik geldikçe `onContent` çağrılır; araç çağrıları parçalardan birleştirilir.
  * Sahne JSON'u bu sayede tamamı bitmeden okunmaya başlar (ilk sahne hazır olunca TTS'i başlar).
  */
-export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
+async function tekAkis(body: object, onContent: ((delta: string, full: string) => void) | undefined, signal: AbortSignal | undefined): Promise<StreamResult> {
   const t0 = performance.now();
   const gonder = (b: object) => fetch(BASE_URL + '/chat/completions', {
     method: 'POST',
@@ -208,7 +210,23 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
   });
   const gemini = PROVIDER.id === 'gemini';
   let govde = gemini ? geminiGovde(body) : body;
+  // Gemini 3.x varsayılan olarak uzun "düşünür": cevap geç gelir. Sohbet için düşük düşünme yeterli (GEMINI_DUSUNME ile değişir).
+  const dusunme = gemini && !dusunmeKapali ? (process.env.GEMINI_DUSUNME ?? 'low').trim() : '';
+  if (dusunme && dusunme !== 'varsayilan') govde = { ...govde, reasoning_effort: dusunme };
   let res = await gonder(govde);
+  if (gemini && res.status === 400 && 'reasoning_effort' in (govde as object)) {
+    const metin = await res.text();
+    if (/reasoning|thinking/i.test(metin)) {
+      // Model bu alanı kabul etmiyor: alansız yeniden dene ve bir daha gönderme
+      console.warn('[gemini] reasoning_effort reddedildi, bundan sonra gönderilmeyecek:', metin.slice(0, 160));
+      dusunmeKapali = true;
+      const { reasoning_effort: _r, ...oysuz } = govde as Record<string, unknown>;
+      govde = oysuz;
+      res = await gonder(govde);
+    } else {
+      res = new Response(metin, { status: 400 }); // başka bir 400: aşağıdaki mevcut işleme bırak
+    }
+  }
   // Gemini 400 "invalid argument" verirse (araç şeması vb.) araçsız bir kez daha dene: sohbet en azından çalışsın.
   // Zorunlu tool_choice (nesne) varsa dokunma: çağıran kendi yedeğini işletir.
   const g = govde as { tools?: unknown; tool_choice?: unknown };
@@ -230,6 +248,7 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
   let content = '';
   let model: string | null = null;
   let firstTokenMs: number | null = null;
+  let finish: string | null = null;
   const calls: { id: string; name: string; args: string; extra?: unknown }[] = [];
   for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
     buf += dec.decode(chunk, { stream: true });
@@ -244,6 +263,7 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
       try { j = JSON.parse(data); } catch { continue; }
       model ??= j.model ?? null;
       const d = j.choices?.[0]?.delta ?? {};
+      if (j.choices?.[0]?.finish_reason) finish = String(j.choices[0].finish_reason);
       if ((d.content || d.tool_calls) && firstTokenMs === null) firstTokenMs = Math.round(performance.now() - t0);
       for (const tc of d.tool_calls ?? []) {
         const i = tc.index ?? 0;
@@ -265,7 +285,49 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
     model,
     firstTokenMs,
     totalMs: Math.round(performance.now() - t0),
+    finish,
   };
+}
+
+let dusunmeKapali = false;
+const GECICI_DURUMLAR = new Set([408, 425, 429, 500, 502, 503, 504]);
+const AKIS_ZAMAN_ASIMI_MS = Number(process.env.JARVIS_AKIS_ZAMAN_ASIMI_MS) || 90_000;
+const DENEME_SAYISI = 3;
+const uyku = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+/**
+ * Akışlı sohbet isteği; geçici hatalarda (429/5xx, ağ kopması, zaman aşımı, boş cevap) kendiliğinden yeniden dener.
+ * Yeniden deneme yalnızca henüz hiç içerik iletilmediyse yapılır; yoksa aynı cümle iki kez seslendirilirdi.
+ * Her denemenin üst sınırı 90 sn: takılan bir istek bütün sohbeti kilitlemez.
+ */
+export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
+  let iletildi = false;
+  const sar = onContent ? (d: string, f: string) => { iletildi = true; onContent(d, f); } : undefined;
+  for (let deneme = 0; ; deneme++) {
+    const ac = new AbortController();
+    const kapat = () => ac.abort(signal?.reason);
+    if (signal?.aborted) kapat(); else signal?.addEventListener('abort', kapat, { once: true });
+    const zt = setTimeout(() => ac.abort(new Error('Model zamanında cevap vermedi')), AKIS_ZAMAN_ASIMI_MS);
+    try {
+      const r = await tekAkis(body, sar, ac.signal);
+      // Boş cevap (içerik de araç da yok): içerik filtresi değilse yeniden dene
+      if (!r.content.trim() && !r.tool_calls.length && r.finish !== 'content_filter' && !iletildi && deneme < DENEME_SAYISI - 1 && !signal?.aborted) {
+        console.warn(`[beyin] boş cevap (bitiş: ${r.finish ?? 'kesildi'}), yeniden deneniyor`);
+        await uyku(600 + deneme * 1200);
+        continue;
+      }
+      return r;
+    } catch (e) {
+      const durum = e instanceof RouteLLMError ? e.status : 0;
+      const gecici = durum ? GECICI_DURUMLAR.has(durum) : true; // durum yoksa ağ hatası ya da zaman aşımı
+      if (signal?.aborted || iletildi || !gecici || deneme >= DENEME_SAYISI - 1) throw e;
+      console.warn(`[beyin] geçici hata (${durum || String((e as Error).message).slice(0, 80)}), ${deneme + 1}. yeniden deneme`);
+      await uyku(durum === 429 ? 2500 + deneme * 2500 : 700 + deneme * 1300);
+    } finally {
+      clearTimeout(zt);
+      signal?.removeEventListener('abort', kapat);
+    }
+  }
 }
 
 export type ContentPart =

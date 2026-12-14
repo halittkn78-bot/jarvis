@@ -269,7 +269,7 @@ app.get('/api/voices/preview', async (req, res) => {
 app.post('/api/settings', (req, res) => {
   if (req.body.photoMode === 'haber' || req.body.photoMode === 'video') state.photoMode = req.body.photoMode;
   if (typeof req.body.sfx === 'boolean') state.sfx = req.body.sfx;
-  if (typeof req.body.olgun === 'boolean') { state.olgun = req.body.olgun; olgunAyarla(state.olgun); console.log(`[olgun] olgun konular modu ${state.olgun ? 'AÇIK' : 'kapalı'}`); }
+  if (typeof req.body.olgun === 'boolean') { state.olgun = req.body.olgun; olgunAyarla(!!state.olgun); console.log(`[olgun] olgun konular modu ${state.olgun ? 'AÇIK' : 'kapalı'}`); }
   if (req.body.ui === 'mark1' || req.body.ui === 'mark2') state.ui = req.body.ui;
   if (req.body.voice) {
     const v = req.body.voice;
@@ -536,7 +536,12 @@ app.post('/api/clear', (_req, res) => {
 });
 
 // ---------- Sohbet: sahneler hazır oldukça akar ----------
-let busy = false;
+// Mesajlar sırayla işlenir: Jarvis meşgulken gelen mesaj reddedilmez, sıraya girer (en çok 4 bekleyen).
+let sira: Promise<void> = Promise.resolve();
+let bekleyen = 0;
+// Son fotoğraflar yalnızca bellekte (state.json'a yazılmaz): takip sorularında modele yeniden verilir
+const sonFotolar = new Map<string, string>();
+const fotoAnahtari = (m: StoredMessage) => m.at;
 app.post('/api/chat', async (req, res) => {
   // Tarayıcının ses tanımasından gelen metinde de yanlış duyulmuş hitap düzelir ("Cervis" → "Jarvis")
   const text = hitapDuzelt(String(req.body.text || '').trim().slice(0, 2000));
@@ -558,9 +563,19 @@ app.post('/api/chat', async (req, res) => {
     void toplantiBaslat({ mod: 'tartisma', konu: text, origin: client }).catch(e => console.warn('[toplantı]', e));
     return res.json({ ok: true, toplanti: true });
   }
-  if (busy) return res.status(409).json({ error: 'Jarvis şu an başka bir cevabı hazırlıyor' });
-  busy = true;
+  if (bekleyen >= 4) return res.status(429).json({ error: 'Çok fazla mesaj sırada; Jarvis yetişince tekrar deneyin' });
+  bekleyen++;
+  const userMsg: StoredMessage = { role: 'user', text: image ? `📷 ${text || 'Bu ne?'}` : text, device, at: new Date().toISOString() };
+  // Sıra beklerken bile mesaj hemen sohbette görünür; Jarvis'in hafızasına sırası gelince girer
+  const onceki = sira;
+  let birak!: () => void;
+  sira = new Promise<void>(r => { birak = r; });
+  const sirada = bekleyen > 1;
+  if (sirada) broadcast({ type: 'user', message: userMsg, origin: client });
+  await onceki;
   const t0 = Date.now();
+  // Sıra kilidi her durumda bırakılsın: bundan sonraki herhangi bir hata sonraki mesajları kilitlemesin
+  try {
 
   const prevDevice = state.lastDevice;
   if (state.lastClient && state.lastClient !== client && prevDevice && prevDevice !== device) {
@@ -572,10 +587,13 @@ app.post('/api/chat', async (req, res) => {
   // Ses bu cevaba sabitlenir: cevap sürerken Ayarlar'dan değişse de bu cevap tek sesle biter.
   const voice = { ...currentVoice() };
   const replyId = randomUUID();
-  const userMsg: StoredMessage = { role: 'user', text: image ? `📷 ${text || 'Bu ne?'}` : text, device, at: new Date().toISOString() };
   const history = state.messages.slice();
   state.messages.push(userMsg);
-  broadcast({ type: 'user', message: userMsg, origin: client });
+  if (!sirada) broadcast({ type: 'user', message: userMsg, origin: client });
+  if (image) {
+    sonFotolar.set(fotoAnahtari(userMsg), image);
+    while (sonFotolar.size > 3) sonFotolar.delete(sonFotolar.keys().next().value as string);
+  }
   // Açılışın sesi diskte hazır: brifing yazılmayı beklemeden Jarvis hemen cevap versin.
   if (BRIEF_TRIGGER.test(text)) broadcast({ type: 'opening', text: BRIEF_OPENING, voice, origin: client });
 
@@ -588,7 +606,6 @@ app.post('/api/chat', async (req, res) => {
   // Kitap sohbeti: { id, ilk } (istemci sohbet modundayken gönderir)
   const ks = req.body.kitapSohbeti;
   const kitapNotu = ks && typeof ks.id === 'string' ? kitapSohbetiNotu(ks.id, ks.ilk === true) ?? undefined : undefined;
-  try {
     const reply = await runJarvis({
       text,
       image,
@@ -598,6 +615,7 @@ app.post('/api/chat', async (req, res) => {
       device,
       prevDevice,
       history,
+      fotoBul: m => sonFotolar.get(fotoAnahtari(m)),
       photoMode: state.photoMode,
       progress: line => broadcast({ type: 'progress', line, origin: client }),
       onScene: (index, sahne) => {
@@ -626,7 +644,8 @@ app.post('/api/chat', async (req, res) => {
     broadcast({ type: 'error', error: String(e?.message || e), origin: client });
     res.status(500).json({ error: String(e?.message || e) });
   } finally {
-    busy = false;
+    bekleyen--;
+    birak();
     setLabRequest(null);
     setGokRequest(null);
   }

@@ -10,7 +10,7 @@ const SAYFA = 80;
  * sunucu sıfırlansa da yukarı kaydırınca eski konuşmalar durur. Görsel sahneler (kart, grafik, fotoğraf) HUD'da oynar:
  * "ekranda göster" düğmesi HUD'a geçip cevabı oynatır (yalnızca sunucunun hâlâ bildiği son cevaplarda).
  */
-export function Sohbet({ arsiv, sunucu, core, onEkranda }: { arsiv: ArsivKaydi[]; sunucu: StoredMessage[]; core: CoreState; onEkranda(r: JarvisReply): void }) {
+export function Sohbet({ arsiv, sunucu, core, hata, onTekrar, onEkranda }: { arsiv: ArsivKaydi[]; sunucu: StoredMessage[]; core: CoreState; hata: string | null; onTekrar(): void; onEkranda(r: JarvisReply): void }) {
   const [adet, setAdet] = useState(SAYFA);
   const [acik, setAcik] = useState<string | null>(null);
   const [asagida, setAsagida] = useState(true);
@@ -33,7 +33,7 @@ export function Sohbet({ arsiv, sunucu, core, onEkranda }: { arsiv: ArsivKaydi[]
     if (!el) return;
     if (onceki.current !== null) { el.scrollTop = el.scrollHeight - onceki.current; onceki.current = null; return; }
     if (yapisik.current) el.scrollTop = el.scrollHeight;
-  }, [arsiv.length, adet, yaziyor, acik]);
+  }, [arsiv.length, adet, yaziyor, acik, hata]);
 
   const kaydirildi = () => {
     const el = liste.current;
@@ -81,6 +81,12 @@ export function Sohbet({ arsiv, sunucu, core, onEkranda }: { arsiv: ArsivKaydi[]
             </Fragment>
           );
         })}
+        {hata && !yaziyor && (
+          <div className="balon jarvis hata" role="alert">
+            <div className="balon-metin">⚠ {hata}</div>
+            <div className="balon-alt"><button onClick={onTekrar}>↻ Tekrar dene</button></div>
+          </div>
+        )}
         {yaziyor && <div className="balon jarvis yaziyor" aria-label="Jarvis yazıyor"><i /><i /><i /></div>}
       </div>
       {!asagida && <button className="sohbet-asagi" onClick={enAlta} aria-label="En alta in">↓</button>}

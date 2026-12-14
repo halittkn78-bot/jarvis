@@ -160,11 +160,23 @@ const typing = (t: EventTarget | null) => t instanceof HTMLInputElement || t ins
 
 const photoSrc = (url: string) => (url.startsWith('/api/') && token ? `${url}&token=${encodeURIComponent(token)}` : url);
 
+/** Sunucu/model hata metnini kullanıcının anlayacağı kısa Türkçeye çevirir */
+function hataMetni(ham: string): string {
+  if (/429|rate|quota|kota|çok fazla mesaj/i.test(ham)) return 'Model şu an istek sınırında; birkaç saniye sonra tekrar deneyin.';
+  if (/503|overload|yoğun|unavailable/i.test(ham)) return 'Model şu an yoğun; tekrar deneyin.';
+  if (/zaman|timeout|abort/i.test(ham)) return 'Model zamanında cevap vermedi; tekrar deneyin.';
+  if (/failed to fetch|networkerror|load failed|network/i.test(ham)) return 'Sunucuya ulaşılamadı. İnternet ya da sunucu uyanıyor olabilir; biraz sonra tekrar deneyin.';
+  return `Cevap alınamadı: ${ham.replace(/\s+/g, ' ').slice(0, 140)}`;
+}
+
 export default function App() {
   const [device, setDevice] = useState<Device>(detectDevice);
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   // Kalıcı arşiv (bu cihazda): sunucu sıfırlansa da geçmiş kalır; Geçmiş sekmesi bunu gösterir
   const [arsiv, setArsiv] = useState<ArsivKaydi[]>(() => arsivOku());
+  // Cevap alınamadığında görünen hata (Sohbet balonu + HUD'da kısa bildirim); "Tekrar dene" son mesajı yeniden yollar
+  const [hata, setHata] = useState<string | null>(null);
+  const sonGonderilen = useRef<{ text: string; image?: string } | null>(null);
   // Ana ekran: "sohbet" (balonlar, mesajlaşma gibi) ya da "hud" (çekirdek ve paneller). Telefonda varsayılan sohbet.
   const [gorunum, setGorunumDurum] = useState<'sohbet' | 'hud'>(() => {
     let k: string | null = null;
@@ -923,6 +935,7 @@ export default function App() {
         }
         case 'reply': {
           setMessages(m => [...m, e.message]);
+          setHata(null);
           setArsiv(arsivEkle([e.message]));
           const r = e.message.reply;
           if (!r) break;
@@ -946,6 +959,7 @@ export default function App() {
           const l = liveRef.current;
           if (l) { l.ended = true; wakeLive(l); }
           setPreCaption(''); setCore('idle'); setTelemetry(t => [...t, 'hata: ' + e.error]);
+          { const m = hataMetni(String(e.error)); setHata(m); flash(m); }
           break;
         }
         case 'handoff':
@@ -1256,6 +1270,8 @@ export default function App() {
     setInput('');
     setInterim('');
     setTelemetry([]);
+    setHata(null);
+    sonGonderilen.current = { text: t, image };
     setCore('thinking');
     setSceneIdx(-1);
     t0Ref.current = performance.now();
@@ -1267,6 +1283,9 @@ export default function App() {
     } catch (e: any) {
       setCore('idle');
       setTelemetry(['hata: ' + e.message]);
+      const m = hataMetni(String(e?.message ?? e));
+      setHata(m);
+      flash(m);
     }
   };
 
@@ -1925,7 +1944,7 @@ export default function App() {
         {gorunum === 'hud' && <CompactStrip data={dash} />}
 
         {gorunum === 'sohbet' ? (
-          <Sohbet arsiv={arsiv} sunucu={messages} core={core} onEkranda={r => { voice.unlock(); setGorunum('hud'); play(r); }} />
+          <Sohbet arsiv={arsiv} sunucu={messages} core={core} hata={hata} onTekrar={() => { const g = sonGonderilen.current; if (g) { setHata(null); void submit(g.text, g.image); } }} onEkranda={r => { voice.unlock(); setGorunum('hud'); play(r); }} />
         ) : (
         <main className="stage">
           {/* Sol sütun: hava + sistem */}
