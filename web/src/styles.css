@@ -881,3 +881,16 @@ body.imlec-gizli, body.imlec-gizli * { cursor: none !important; }
   .dock > .icon-btn:not(.cam):not(:first-child) { order: 3; }
   .dock > .cam { order: 5; }
 }
+
+/* ---------- Telefon (dikey): görselli sahne ---------- */
+/* Çekirdek 36dvh'lik tuvalini kendi kutusundan taşırıp üst çubuğa biniyor, görsel paneli de altyazının üstüne düşüyordu.
+   Görsel varken çekirdek küçük bir şerit olur; görsel kendi alanında kalır, sığmazsa içinde kayar. */
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) {
+  .focus.has-visual .core-wrap { flex: 0 0 28%; min-height: 0; }
+  .focus.has-visual .core-canvas { height: 100%; width: auto; max-height: 100%; }
+  .focus.has-visual .visual-wrap { flex: 1 1 72%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .focus.has-visual .visual-slot { margin: auto 0; }
+  .focus.has-visual .v-ikon { padding: 16px 18px; gap: 8px; }
+  .focus.has-visual .ikon-orb { width: 84px; height: 84px; }
+  .focus.has-visual .ikon-orb svg { width: 40px; height: 40px; }
+}
