@@ -127,6 +127,32 @@ export async function routellm<T = any>(path: string, body?: unknown, method = b
   return JSON.parse(text) as T;
 }
 
+/**
+ * Gemini'nin OpenAI uyumlu ucu için geçmişi düzeltir (diğer sağlayıcılara dokunmaz):
+ * - boş metinli user/assistant mesajları atılır (hatalı turlardan kalan boş cevaplar 400 verdirir);
+ * - art arda gelen aynı roldeki metin mesajları birleştirilir (hata alan sorular geçmişte arka arkaya kalır);
+ * - araç sonucuna, çağrının adı eklenir (Gemini 3.x her FunctionResponse'ta ad ister).
+ */
+export function geminiGovde(body: object): object {
+  const b = body as { messages?: ChatMessage[] };
+  if (!Array.isArray(b.messages)) return body;
+  const adlar = new Map<string, string>();
+  const cikis: ChatMessage[] = [];
+  for (const m of b.messages) {
+    for (const c of m.tool_calls ?? []) adlar.set(c.id, c.function.name);
+    const metin = typeof m.content === 'string' ? m.content : null;
+    if ((m.role === 'user' || m.role === 'assistant') && !m.tool_calls?.length && metin !== null && !metin.trim()) continue;
+    const son = cikis[cikis.length - 1];
+    if (son && son.role === m.role && (m.role === 'user' || m.role === 'assistant') && !m.tool_calls?.length && !son.tool_calls?.length
+      && typeof son.content === 'string' && metin !== null) {
+      cikis[cikis.length - 1] = { ...son, content: son.content + '\n\n' + metin };
+      continue;
+    }
+    cikis.push(m.role === 'tool' && m.tool_call_id && adlar.has(m.tool_call_id) ? { ...m, name: adlar.get(m.tool_call_id) } as ChatMessage : m);
+  }
+  return { ...body, messages: cikis };
+}
+
 export interface StreamResult {
   content: string;
   tool_calls: NonNullable<ChatMessage['tool_calls']>;
@@ -142,19 +168,32 @@ export interface StreamResult {
  */
 export async function routellmStream(body: object, onContent?: (delta: string, full: string) => void, signal?: AbortSignal): Promise<StreamResult> {
   const t0 = performance.now();
-  const res = await fetch(BASE_URL + '/chat/completions', {
+  const gonder = (b: object) => fetch(BASE_URL + '/chat/completions', {
     method: 'POST',
     headers: { ...yetki(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, stream: true }),
+    body: JSON.stringify({ ...b, stream: true }),
     signal, // Toplantı Odası: kullanıcı araya girince üretim iptal edilir
   });
+  const gemini = PROVIDER.id === 'gemini';
+  let govde = gemini ? geminiGovde(body) : body;
+  let res = await gonder(govde);
+  // Gemini 400 "invalid argument" verirse (araç şeması vb.) araçsız bir kez daha dene: sohbet en azından çalışsın.
+  // Zorunlu tool_choice (nesne) varsa dokunma: çağıran kendi yedeğini işletir.
+  const g = govde as { tools?: unknown; tool_choice?: unknown };
+  if (gemini && res.status === 400 && g.tools && typeof g.tool_choice !== 'object') {
+    console.warn('[gemini] 400 → araçsız yeniden deneniyor:', (await res.text()).slice(0, 200));
+    const { tools: _t, tool_choice: _c, ...araçsız } = govde as Record<string, unknown>;
+    govde = araçsız;
+    res = await gonder(govde);
+    if (res.ok) console.warn('[gemini] araçsız istek çalıştı: araç şeması ya da araç geçmişi 400 nedeniydi');
+  }
   if (!res.ok || !res.body) throw new RouteLLMError(res.status, await res.text());
   const dec = new TextDecoder();
   let buf = '';
   let content = '';
   let model: string | null = null;
   let firstTokenMs: number | null = null;
-  const calls: { id: string; name: string; args: string }[] = [];
+  const calls: { id: string; name: string; args: string; extra?: unknown }[] = [];
   for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
     buf += dec.decode(chunk, { stream: true });
     let nl: number;
@@ -173,6 +212,7 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
         const i = tc.index ?? 0;
         calls[i] ??= { id: '', name: '', args: '' };
         if (tc.id) calls[i].id = tc.id;
+        if (tc.extra_content) calls[i].extra = tc.extra_content;
         if (tc.function?.name) calls[i].name += tc.function.name;
         if (tc.function?.arguments) calls[i].args += tc.function.arguments;
       }
@@ -184,7 +224,7 @@ export async function routellmStream(body: object, onContent?: (delta: string, f
   }
   return {
     content,
-    tool_calls: calls.filter(Boolean).map((c, i) => ({ id: c.id || `call_${i}`, type: 'function' as const, function: { name: c.name, arguments: c.args } })),
+    tool_calls: calls.filter(Boolean).map((c, i) => ({ id: c.id || `call_${i}`, type: 'function' as const, function: { name: c.name, arguments: c.args }, ...(c.extra ? { extra_content: c.extra } : {}) })),
     model,
     firstTokenMs,
     totalMs: Math.round(performance.now() - t0),
@@ -199,8 +239,10 @@ export type ContentPart =
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string | null | ContentPart[];
-  tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[];
+  tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string }; /** Gemini 3.x: thought_signature burada gelir, sonraki turda aynen geri gönderilmeli */ extra_content?: unknown }[];
   tool_call_id?: string;
+  /** Gemini 3.x: araç sonucunda çağrının adı */
+  name?: string;
 }
 
 export interface ChatResponse {
