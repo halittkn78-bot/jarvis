@@ -254,7 +254,8 @@ Konuşmalarda {{kullanici}} hakkında öğrendiğin ve not ettiğin şeyler (kö
 - Tarih: {{tarih}} ({{gun}})
 - Saat: {{saat}}
 - {{kullanici}} şu an bu cihazdan konuşuyor: {{cihaz}}   (masaustu | tablet | telefon)
-- Son mesajın geldiği cihaz: {{onceki_cihaz}}`;
+- Son mesajın geldiği cihaz: {{onceki_cihaz}}
+{{olgun}}`;
 
 export function buildSystemPrompt(vars: Record<string, string>): string {
   return SYSTEM_PROMPT_TEMPLATE.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');

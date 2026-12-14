@@ -33,7 +33,7 @@ import { toplantiKomutu } from './toplanti/komutlar';
 import { ultronKomutu } from './ultron/komutlar';
 import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, toggleCameraPanel } from './lib/camera';
 import { BeyinKurulum, DEMO_ANAHTARI } from './components/BeyinKurulum';
-import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
+import { type AppState, type ElevenUsage, clearConversation, setServerStt, serverStt, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postEkranDogrula, postGundem, postGuc, postAtolye, postAtolyeOnay, getAtolyeDurum, getModuller, calistirModul, kaldirModul, postGucOnay, postSleep, postWake, previewUrl, saveDevice, saveSettings, olgunHatirla, olgunKayitli, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
 import { ekKare, SnapDetector, startClapListener, type ClapListener } from './lib/clap';
 import { AtolyeMuzik, ATOLYE_ASAMA } from './atolye/muzik';
 import { gucKomutu } from './lib/guc';
@@ -187,6 +187,7 @@ export default function App() {
   // Seslendiren (tüm cihazlarda ortak; sunucuda saklanır)
   const [voiceSel, setVoiceSel] = useState<VoiceSel | null>(null);
   const [sfxOn, setSfxOn] = useState(true);
+  const [olgunOn, setOlgunOn] = useState(false);
   const [voices, setVoices] = useState<VoiceOption[] | null>(null);
   const [elevenUse, setElevenUse] = useState<ElevenUsage | null>(null);
   const [bVoices, setBVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -786,6 +787,9 @@ export default function App() {
         voice.rate = s.voice.speed;
         setVoiceSel(s.voice);
         setSfxOn(s.sfx);
+        // Sunucu dosyası sıfırlanmış olabilir (ücretsiz plan): bu cihazdaki tercih varsa sunucuya yeniden bildirilir
+        const olgunBu = olgunKayitli();
+        if (olgunBu !== null && olgunBu !== !!s.olgun) { setOlgunOn(olgunBu); saveSettings({ olgun: olgunBu }).catch(() => {}); } else setOlgunOn(!!s.olgun);
         setWake(s.wake);
         setUi(s.ui ?? 'mark1');
         setCameraEnabled(!!s.camera?.enabled);
@@ -988,6 +992,7 @@ export default function App() {
           setMode(e.photoMode);
           setVoiceSel(e.voice);
           setSfxOn(e.sfx);
+          if (typeof e.olgun === 'boolean') setOlgunOn(e.olgun);
           voice.sfx = e.sfx;
           // Yeni ses bir SONRAKİ cevaptan geçerli (oynatıcı her cevabın başında sabitler).
           voice.serverTts = e.voice.model !== 'browser' && !mock;
@@ -2106,6 +2111,12 @@ export default function App() {
                     <button className={sfxOn ? 'on' : ''} onClick={() => saveSettings({ sfx: true })}>Açık</button>
                     <button className={!sfxOn ? 'on' : ''} onClick={() => saveSettings({ sfx: false })}>Kapalı</button>
                   </div>
+                  <label>Olgun konular modu (18+)</label>
+                  <div className="seg">
+                    <button className={olgunOn ? 'on' : ''} onClick={() => { setOlgunOn(true); olgunHatirla(true); saveSettings({ olgun: true }).catch(e => flash(e.message)); }}>Açık</button>
+                    <button className={!olgunOn ? 'on' : ''} onClick={() => { setOlgunOn(false); olgunHatirla(false); saveSettings({ olgun: false }).catch(e => flash(e.message)); }}>Kapalı</button>
+                  </div>
+                  <p className="muted small">Yalnızca 18 yaş üstü için. Açıkken Jarvis sert haberler, şiddet, ilaç, hukuk, sağlık gibi konularda çekinmeden, açık konuşur. Cinsel içerik ve zarar talimatı yine yok; Gemini'nin kendi güvenlik kuralları geçerli.</p>
                   <label>Tarayıcı sesi (çevrimdışı yedek)</label>
                   {bVoices.length === 0 ? <p className="muted small">Bu cihazda Türkçe tarayıcı sesi yok.</p> : (
                     <div className="vgroup">

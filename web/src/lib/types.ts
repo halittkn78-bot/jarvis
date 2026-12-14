@@ -68,7 +68,7 @@ export type ServerEvent =
   | { type: 'error'; error: string; origin: string }
   | { type: 'handoff'; from: Device | null; to: Device; toClient: string }
   | { type: 'beyin' }
-  | { type: 'settings'; photoMode: 'haber' | 'video'; voice: VoiceSel; sfx: boolean; wake: WakeConfig; ui: UiMode }
+  | { type: 'settings'; photoMode: 'haber' | 'video'; voice: VoiceSel; sfx: boolean; olgun?: boolean; wake: WakeConfig; ui: UiMode }
   | { type: 'attention'; ms: number; by: Device }
   | { type: 'attention_end' }
   | { type: 'wake'; at: number; greeting: { period: GreetingPeriod; text: string }; greeter: Device; brief: boolean; sabah?: boolean; voice: VoiceSel; via: string; gucId?: string; hedef?: Device }

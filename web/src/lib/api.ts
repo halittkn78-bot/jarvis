@@ -41,6 +41,8 @@ export interface AppState {
   tts: boolean;
   voice: VoiceSel;
   sfx: boolean;
+  /** Olgun konular modu (sunucuda saklanır; bu cihazda da hatırlanır, bkz. olgunHatirla) */
+  olgun?: boolean;
   wake: WakeConfig;
   ui: UiMode;
   camera?: { enabled: boolean; vision: string };
@@ -105,8 +107,23 @@ export async function getVoices(): Promise<{ voices: VoiceOption[]; current: Voi
 }
 export const previewUrl = (id: string) => `/api/voices/preview?id=${encodeURIComponent(id)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
 
+const OLGUN_ANAHTARI = 'jarvis.olgun';
+/**
+ * Olgun konular modu tercihi bu cihazda da saklanır: ücretsiz sunucunun dosyaları uykuya dalıp uyanınca sıfırlanabilir,
+ * o zaman cihazdaki tercih sunucuya yeniden bildirilir. Dönüş: sunucuda geçerli olması gereken değer.
+ */
+export function olgunHatirla(yeni?: boolean): boolean {
+  try {
+    if (yeni !== undefined) localStorage.setItem(OLGUN_ANAHTARI, yeni ? '1' : '0');
+    return localStorage.getItem(OLGUN_ANAHTARI) === '1';
+  } catch { return yeni ?? false; }
+}
+export const olgunKayitli = (): boolean | null => {
+  try { const v = localStorage.getItem(OLGUN_ANAHTARI); return v === null ? null : v === '1'; } catch { return null; }
+};
+
 /** Ses seçimi tüm cihazlarda ortaktır: sunucuda saklanır ve SSE ile herkese yayılır. */
-export async function saveSettings(patch: { voice?: VoiceSel; sfx?: boolean; wake?: Partial<WakeConfig>; ui?: UiMode }) {
+export async function saveSettings(patch: { voice?: VoiceSel; sfx?: boolean; olgun?: boolean; wake?: Partial<WakeConfig>; ui?: UiMode }) {
   const r = await fetch('/api/settings', { method: 'POST', headers: headers(), body: JSON.stringify(patch) });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'kaydedilemedi');
 }

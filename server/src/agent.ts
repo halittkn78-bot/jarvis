@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { buildSystemPrompt } from './prompt.js';
+import { olgunMetni } from './olgun.js';
 import { CHAT_MODEL, MOCK, PHOTO_MODEL, PROVIDER, RouteLLMError, routellmStream, type ChatMessage, type ContentPart } from './routellm.js';
 import { TOOLS, runTool, type ToolProgress } from './tools.js';
 import { findNewsById } from './news.js';
@@ -32,6 +33,7 @@ function contextVars(device: Device, prevDevice: Device | null) {
     cihaz: device,
     onceki_cihaz: prevDevice ?? device,
     kullanici: process.env.USER_NAME || 'Kullanıcı',
+    olgun: olgunMetni(process.env.USER_NAME || 'Kullanıcı'),
     beyin: PROVIDER.id === 'abacus'
       ? 'RouteLLM. Her soruda en uygun modeli seçen, birden fazla beyni olan bir asistansın.'
       : `${PROVIDER.ad} (${CHAT_MODEL}). Beyni Ayarlar'dan tek tıkla değiştirilebilen bir asistansın; Gemini, Groq, OpenAI, Claude ya da RouteLLM.`,

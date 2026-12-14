@@ -9,6 +9,7 @@ import { BRIEF_OPENING, BRIEF_TRIGGER } from './brief.js';
 import { buildDashboard } from './dashboard.js';
 import { IMG_DIR } from './imagegen.js';
 import { CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
+import { olgunAyarla } from './olgun.js';
 import { hitapDuzelt, sttVar, transcribe, STT_MODEL } from './stt.js';
 import { beyinRouter } from './beyin.js';
 import { gokNote, gokRouter, initGok, setGokRequest, type GokBaglam } from './gok.js';
@@ -56,6 +57,8 @@ interface State {
   voice?: VoiceSel;
   /** "Jarvis efekti": sahne geçiş sesi */
   sfx?: boolean;
+  /** Olgun konular modu (Ayarlar): sert/hassas konularda açık cevap; bkz. olgun.ts */
+  olgun?: boolean;
   /** İki alkışla uyanma ayarları (tüm cihazlarda ortak) */
   wake?: WakeConfig;
 }
@@ -67,6 +70,7 @@ function loadState(): State {
   }
 }
 const state = loadState();
+olgunAyarla(!!state.olgun);
 function saveState() {
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   fs.writeFileSync(DATA_FILE, JSON.stringify({ ...state, messages: state.messages.slice(-100) }, null, 2));
@@ -176,7 +180,7 @@ app.get('/api/events', (req, res) => {
 });
 
 const uiMode = () => state.ui ?? 'mark1';
-const settingsEvent = () => ({ type: 'settings', photoMode: state.photoMode, voice: currentVoice(), sfx: sfx(), wake: wakeCfg(), ui: uiMode() });
+const settingsEvent = () => ({ type: 'settings', photoMode: state.photoMode, voice: currentVoice(), sfx: sfx(), olgun: !!state.olgun, wake: wakeCfg(), ui: uiMode() });
 
 app.get('/api/state', (_req, res) => {
   res.json({
@@ -186,6 +190,7 @@ app.get('/api/state', (_req, res) => {
     tts: ttsEnabled(currentVoice()),
     voice: currentVoice(),
     sfx: sfx(),
+    olgun: !!state.olgun,
     wake: wakeCfg(),
     ui: uiMode(),
     camera: { enabled: CAMERA_ENABLED, vision: VISION_MODEL },
@@ -255,6 +260,7 @@ app.get('/api/voices/preview', async (req, res) => {
 app.post('/api/settings', (req, res) => {
   if (req.body.photoMode === 'haber' || req.body.photoMode === 'video') state.photoMode = req.body.photoMode;
   if (typeof req.body.sfx === 'boolean') state.sfx = req.body.sfx;
+  if (typeof req.body.olgun === 'boolean') { state.olgun = req.body.olgun; olgunAyarla(state.olgun); console.log(`[olgun] olgun konular modu ${state.olgun ? 'AÇIK' : 'kapalı'}`); }
   if (req.body.ui === 'mark1' || req.body.ui === 'mark2') state.ui = req.body.ui;
   if (req.body.voice) {
     const v = req.body.voice;
