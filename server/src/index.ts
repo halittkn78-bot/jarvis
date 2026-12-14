@@ -161,7 +161,10 @@ app.get('/api/events', (req, res) => {
   for (const veri of olayTamponu.sonrakiler(sonId)) res.write(veri);
   clients.set(id, { id, device, role, res });
   broadcast({ type: 'presence', online: presence() });
-  const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+  // ping=1: istemci bağlantının canlı olduğunu veri olayıyla anlar (SSE yorum satırlarını tarayıcı göstermez)
+  const veriPing = req.query.ping === '1';
+  const ping = setInterval(() => res.write(veriPing ? 'data: {"type":"ping"}\n\n' : ': ping\n\n'), veriPing ? 15000 : 20000);
+  if (veriPing) res.write('data: {"type":"ping"}\n\n');
   req.on('close', () => {
     clearInterval(ping);
     // Aynı istemci yeniden bağlandıysa eski bağlantının kapanışı yenisini silmesin

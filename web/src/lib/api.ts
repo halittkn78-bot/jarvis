@@ -92,6 +92,7 @@ export async function getState(): Promise<AppState> {
 
 /** image: kamera/fotoğraf (data URL). lab: Uzay Laboratuvarı açıksa ekrandaki durum. Cevap SSE ile sahne sahne gelir. */
 export async function sendChat(text: string, device: Device, image?: string, lab?: object | null, kitapSohbeti?: { id: string; ilk: boolean } | null, gok?: object | null) {
+  await baglantiyiYokla();
   const r = await fetch('/api/chat', { method: 'POST', headers: headers(), body: JSON.stringify({ text, device, client: clientId, image, ...(lab ? { lab } : {}), ...(kitapSohbeti ? { kitapSohbeti } : {}), ...(gok ? { gok } : {}) }) });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'hata');
 }
@@ -188,23 +189,75 @@ export function ttsUrl(text: string, voice?: VoiceSel, i?: number, n?: number, c
   return `/api/tts?${q}`;
 }
 
+// Cevaplar sunucudan SSE ile gelir. Telefon uygulamayı arka plana atınca ya da ağ değişince bağlantı sessizce ölebilir:
+// soru gider, cevap olayları kaybolur ve ekran "boş" kalır. Bu yüzden sunucu 15 sn'de bir "ping" olayı yollar; ping kesilirse
+// ya da uygulama öne gelirse hemen yeniden bağlanılır, soru göndermeden önce de bağlantı yoklanır.
+export const sseAyar = { oluMs: 40_000, yoklaMs: 25_000, bekciMs: 5_000, gizliMs: 3_000 };
+let sonOlay = Date.now();
+let sseAcik = false;
+let sseYenile: (() => void) | null = null;
+
+/** Soru göndermeden önce: bağlantı bayatsa yenile ve açılmasını (en çok 3 sn) bekle. */
+export async function baglantiyiYokla() {
+  if (!sseYenile || (sseAcik && Date.now() - sonOlay < sseAyar.yoklaMs)) return;
+  sseYenile();
+  const t0 = Date.now();
+  while (!sseAcik && Date.now() - t0 < 3000) await new Promise(r => setTimeout(r, 100));
+}
+
 export function subscribe(device: Device, onEvent: (e: ServerEvent) => void, onStatus: (ok: boolean) => void, role: 'screen' | 'camera' = 'screen') {
   let es: EventSource | null = null;
   let closed = false;
   let sonId = '';
+  let bekle: ReturnType<typeof setTimeout> | undefined;
   const open = () => {
+    clearTimeout(bekle);
+    es?.close();
+    sseAcik = false;
     // Yeniden bağlanırken son görülen olay kimliği: sunucu kaçırılan önemli olayları (uyanış, uyku, güç) tekrar gönderir
-    es = new EventSource(`/api/events?client=${clientId}&device=${device}&role=${role}${sonId ? `&son=${sonId}` : ''}${token ? `&token=${encodeURIComponent(token)}` : ''}`);
-    es.onopen = () => onStatus(true);
-    es.onmessage = m => { if (m.lastEventId) sonId = m.lastEventId; try { onEvent(JSON.parse(m.data)); } catch { /* yok say */ } };
-    es.onerror = () => {
+    const e = new EventSource(`/api/events?client=${clientId}&device=${device}&role=${role}&ping=1${sonId ? `&son=${sonId}` : ''}${token ? `&token=${encodeURIComponent(token)}` : ''}`);
+    es = e;
+    sonOlay = Date.now();
+    e.onopen = () => { sonOlay = Date.now(); sseAcik = true; onStatus(true); };
+    e.onmessage = m => {
+      sonOlay = Date.now();
+      if (m.lastEventId) sonId = m.lastEventId;
+      let j: any;
+      try { j = JSON.parse(m.data); } catch { return; }
+      if (j?.type === 'ping') return;
+      onEvent(j);
+    };
+    e.onerror = () => {
+      if (es !== e) return;
+      sseAcik = false;
       onStatus(false);
-      es?.close();
-      if (!closed) setTimeout(open, 1500);
+      e.close();
+      if (!closed) bekle = setTimeout(open, 1500);
     };
   };
   open();
-  return () => { closed = true; es?.close(); };
+
+  const yenile = () => { if (!closed) open(); };
+  sseYenile = yenile;
+  // Ping kesildiyse bağlantı ölü sayılır
+  const bekci = setInterval(() => { if (!closed && Date.now() - sonOlay > sseAyar.oluMs) open(); }, sseAyar.bekciMs);
+  // Arka plandan dönünce ya da ağ gelince bağlantıyı tazele
+  let gizlendi = 0;
+  const gorunurluk = () => {
+    if (document.visibilityState === 'hidden') gizlendi = Date.now();
+    else if (gizlendi && Date.now() - gizlendi > sseAyar.gizliMs) { gizlendi = 0; yenile(); }
+  };
+  document.addEventListener('visibilitychange', gorunurluk);
+  window.addEventListener('online', yenile);
+  return () => {
+    closed = true;
+    clearTimeout(bekle);
+    clearInterval(bekci);
+    document.removeEventListener('visibilitychange', gorunurluk);
+    window.removeEventListener('online', yenile);
+    es?.close();
+    if (sseYenile === yenile) sseYenile = null;
+  };
 }
 
 // ---------- Uzaktan Güç (tabletten masaüstünün ekranını kapat / aç) ----------
