@@ -14,6 +14,7 @@ import { WeatherPanel } from './components/dashboard/WeatherPanel';
 import { SleepLayer, WakeChecks, WakeSettings, calibBus } from './components/Wake';
 import { ProfileSettings } from './components/Profile';
 import { Gecmis } from './components/Gecmis';
+import { Sohbet } from './components/Sohbet';
 import { type ArsivKaydi, arsivEkle, arsivOku, arsivSil, sunucuyuTazele, temizlendiIsaretle } from './lib/arsiv';
 import { addNote, getLibrary, kitapBul, patchBook, type Kitap } from './lib/library';
 import { VideoPanel, type VideoInfo } from './components/VideoPanel';
@@ -164,6 +165,13 @@ export default function App() {
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   // Kalıcı arşiv (bu cihazda): sunucu sıfırlansa da geçmiş kalır; Geçmiş sekmesi bunu gösterir
   const [arsiv, setArsiv] = useState<ArsivKaydi[]>(() => arsivOku());
+  // Ana ekran: "sohbet" (balonlar, mesajlaşma gibi) ya da "hud" (çekirdek ve paneller). Telefonda varsayılan sohbet.
+  const [gorunum, setGorunumDurum] = useState<'sohbet' | 'hud'>(() => {
+    let k: string | null = null;
+    try { k = localStorage.getItem('jarvis.gorunum'); } catch { /* yok say */ }
+    return k === 'sohbet' || k === 'hud' ? k : detectDevice() === 'telefon' ? 'sohbet' : 'hud';
+  });
+  const setGorunum = (g: 'sohbet' | 'hud') => { setGorunumDurum(g); try { localStorage.setItem('jarvis.gorunum', g); } catch { /* yok say */ } };
   const [online, setOnline] = useState<Device[]>([]);
   const [connected, setConnected] = useState(false);
   const [mock, setMock] = useState(false);
@@ -1902,7 +1910,7 @@ export default function App() {
         {/* Arka plan: sahne fotoğrafı (yavaş yakınlaşma) */}
         <div className="backdrop">
           <AnimatePresence>
-            {photo && (
+            {photo && gorunum === 'hud' && (
               <motion.div key={photo.url} className="photo" initial={{ opacity: 0, scale: 1.12 }} animate={{ opacity: 1, scale: 1.0 }} exit={{ opacity: 0 }} transition={{ opacity: { duration: 0.9 }, scale: { duration: 9, ease: 'linear' } }}>
                 <img src={photoSrc(photo.url)} alt="" onError={e => ((e.target as HTMLImageElement).style.display = 'none')} />
               </motion.div>
@@ -1914,8 +1922,11 @@ export default function App() {
         </div>
 
         <TopBar me={device} online={online} model={model} connected={connected} mock={mock} onDemo={() => setKurulum('ayar')} />
-        <CompactStrip data={dash} />
+        {gorunum === 'hud' && <CompactStrip data={dash} />}
 
+        {gorunum === 'sohbet' ? (
+          <Sohbet arsiv={arsiv} sunucu={messages} core={core} onEkranda={r => { voice.unlock(); setGorunum('hud'); play(r); }} />
+        ) : (
         <main className="stage">
           {/* Sol sütun: hava + sistem */}
           <aside className="dash-col left" key={'l' + panelKey}>
@@ -1982,11 +1993,17 @@ export default function App() {
             </AnimatePresence>
           </aside>
         </main>
+        )}
 
-        <HeadlineTicker headlines={dash?.news.headlines ?? null} loading={dashLoading} demo={demo} />
+        {gorunum === 'hud' && <HeadlineTicker headlines={dash?.news.headlines ?? null} loading={dashLoading} demo={demo} />}
 
         <footer className="dock">
           <button className="icon-btn" onClick={() => setDrawer(drawer ? null : 'gecmis')} aria-label="Menü">☰</button>
+          <button className="icon-btn cam" onClick={() => setGorunum(gorunum === 'sohbet' ? 'hud' : 'sohbet')} aria-label={gorunum === 'sohbet' ? 'HUD görünümüne geç' : 'Sohbet görünümüne geç'} title={gorunum === 'sohbet' ? 'HUD görünümü' : 'Sohbet görünümü'}>
+            {gorunum === 'sohbet'
+              ? <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></svg>
+              : <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" /></svg>}
+          </button>
           <form className="ask" onSubmit={e => { e.preventDefault(); submit(input); }}>
             <input value={input} onChange={e => setInput(e.target.value)} placeholder="Jarvis'e sor…" enterKeyHint="send" />
           </form>

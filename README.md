@@ -726,6 +726,8 @@ Gruplar yalnızca dengeyi görmek içindir; ekranda gösterilmez. Listede olmaya
 
 ### Sohbet geçmişi ve hafıza (Render ücretsiz plan)
 
+**Sohbet görünümü:** telefonda ana ekran varsayılan olarak mesajlaşma gibi balonlardan oluşur (yukarı kaydırınca eski konuşmalar); ☰ yanındaki düğme HUD (çekirdek ve paneller) ile arasında geçiş yapar. Görsel sahneler HUD'da oynar: balondaki "▶ ekranda göster" HUD'a geçip cevabı oynatır.
+
 Ücretsiz Render planında sunucu diski her güncellemede ve uykudan sonra sıfırlanır. Bu yüzden Android uygulaması konuşmaları telefonda da saklar: ☰ → **Geçmiş** sekmesi gün gün listeler, aranabilir. Sunucu sıfırlanırsa Jarvis uygulama açılınca son 40 mesajı, hafıza notlarını ve "Hakkımda" metnini sunucuya geri yükler. "Konuşmayı temizle" yalnızca Jarvis'in o anki hafızasını sıfırlar; geçmişi silmek için Geçmiş sekmesindeki "Geçmişi sil" kullanılır. Geçmiş uygulamanın verisinde durur: uygulama kaldırılır ya da verisi silinirse gider (güncelleme silmez).
 
 ### Kamera cihazı (Jarvis'in gözü)
