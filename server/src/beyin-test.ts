@@ -26,7 +26,7 @@ const gemini = ['models/gemini-2.5-flash', 'models/gemini-3.5-flash', 'models/ge
 const gIds = P.modelKimlikleri({ data: gemini.map(id => ({ id })) });
 t('model kimlikleri: Gemini "models/" öneki atılır', gIds.includes('gemini-3.5-flash') && !gIds.some(m => m.startsWith('models/')), gIds);
 t('Gemini sohbet: en yeni kararlı flash (preview ve lite değil)', P.modelSec(s('gemini'), 'chat', gIds) === 'gemini-3.5-flash', P.modelSec(s('gemini'), 'chat', gIds));
-t('liste boşsa varsayılan model', P.modelSec(s('gemini'), 'chat', []) === 'gemini-2.5-flash');
+t('liste boşsa varsayılan model', P.modelSec(s('gemini'), 'chat', []) === 'gemini-3.5-flash-lite');
 const claude = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-20250514', 'claude-sonnet-4-5-20250929', 'claude-sonnet-5-5', 'claude-opus-5-5'];
 t('Claude: en yeni sonnet (tarih eki sürüm sayılmaz)', P.modelSec(s('anthropic'), 'chat', claude) === 'claude-sonnet-5-5', P.modelSec(s('anthropic'), 'chat', claude));
 t('Claude: sonnet 4.5 > sonnet 4 (tarih eki)', P.modelSec(s('anthropic'), 'chat', claude.slice(0, 3)) === 'claude-sonnet-4-5-20250929', P.modelSec(s('anthropic'), 'chat', claude.slice(0, 3)));
@@ -50,8 +50,8 @@ t('maskelenmiş anahtar yalnızca son 4 hane', B.beyinDurumu().aktif.anahtar ===
 process.env.AI_PROVIDER = 'gemini';
 process.env.AI_API_KEY = 'gm-test-9999';
 R.beyinYukle();
-t('.env AI_PROVIDER=gemini: eski route-llm adı Gemini\'ye taşınmaz', R.PROVIDER.id === 'gemini' && R.CHAT_MODEL === 'gemini-2.5-flash' && R.BASE_URL.includes('generativelanguage'), R.CHAT_MODEL);
-t('Gemini: görsel üretim kapalı, seslendirme yok, ses tanıma var', R.IMAGE_MODEL === '' && !R.PROVIDER.tts && R.STT_MODEL === 'gemini-2.5-flash');
+t('.env AI_PROVIDER=gemini: eski route-llm adı Gemini\'ye taşınmaz', R.PROVIDER.id === 'gemini' && R.CHAT_MODEL === 'gemini-3.5-flash-lite' && R.BASE_URL.includes('generativelanguage'), R.CHAT_MODEL);
+t('Gemini: görsel üretim kapalı, seslendirme yok, ses tanıma var', R.IMAGE_MODEL === '' && !R.PROVIDER.tts && R.STT_MODEL === 'gemini-3.5-flash-lite');
 t('Gemini: eski gpt-audio sesi çalışmaz (cümleler sessiz kalmasın)', !T.ttsEnabled({ model: 'gpt-audio-1.5', voice: 'onyx', speed: 1 }) && T.providerVoices().length === 0);
 t('Gemini: varsayılan ses tarayıcı sesi (ElevenLabs yok)', T.defaultVoice().sel.model === T.BROWSER);
 

@@ -46,7 +46,7 @@ export const SAGLAYICILAR: Saglayici[] = [
     anahtarAdresi: 'https://aistudio.google.com/apikey',
     stt: 'chat-audio', tts: null,
     tercih: { chat: [/^gemini-\d+(\.\d+)?-flash$/], vision: [/^gemini-\d+(\.\d+)?-flash$/], stt: [/^gemini-\d+(\.\d+)?-flash$/] },
-    varsayilan: { chat: 'gemini-2.5-flash', vision: 'gemini-2.5-flash', stt: 'gemini-2.5-flash' },
+    varsayilan: { chat: 'gemini-3.5-flash-lite', vision: 'gemini-3.5-flash-lite', stt: 'gemini-3.5-flash-lite' },
   },
   {
     id: 'groq', ad: 'Groq', ucretsiz: true,
@@ -116,7 +116,7 @@ export const SAGLAYICILAR: Saglayici[] = [
   },
 ];
 
-export const saglayici = (id: string | undefined | null): Saglayici | undefined => SAGLAYICILAR.find(s => s.id === id);
+export const saglayici = (id: string | undefined | null): Saglayici | undefined => SAGLAYICILAR.find(s => s.id === id?.trim().toLowerCase());
 
 /**
  * /models listesinden rol için model: kalıplar öncelik sırasıyla; aynı kalıba uyanlardan sürümü en yeni olan
