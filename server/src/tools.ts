@@ -112,7 +112,7 @@ export const TOOLS = [
     type: 'function',
     function: {
       name: 'kameraya_bak',
-      description: "Evdeki kamera cihazından (Jarvis'in gözü) anlık bir kare alır ve görüntü modeline sorar. 'Mutfakta ne var', 'kahve makinesinin önünde fincan var mı', 'kapıya bak' gibi isteklerde kullanılır.",
+      description: "Evdeki kamera cihazından (Jarvis'in gözü) anlık bir kare alır ve görüntü modeline sorar. 'Mutfakta ne var', 'kahve makinesinin önünde fincan var mı', 'kapıya bak' gibi isteklerde kullanılır. Telefonun KAMERA UYGULAMASINI açmak, fotoğraf/video çekmek ya da telefon ekranını görmek için KULLANMA; onlar için `telefon` aracı var.",
       parameters: {
         type: 'object',
         properties: {
