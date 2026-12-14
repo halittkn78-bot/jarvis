@@ -190,6 +190,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .history li { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 10px; }
 .history li.user { background: rgba(77, 225, 255, 0.05); }
 .history .who { font-family: var(--mono); font-size: 10px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.1em; }
+.gecmis { display: flex; flex-direction: column; gap: 10px; }
+.gecmis-ara { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; }
+.history li.gun-li { border: none; padding: 0; background: none; align-items: center; }
+.history .gun { margin: 6px 0 2px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.history li.gecmis-oge { gap: 4px; }
+.history .detay-metin { font-size: 13px; opacity: 0.8; white-space: pre-wrap; border-left: 2px solid var(--line); padding-left: 8px; }
 .history .replay { align-self: flex-start; margin-top: 4px; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--accent); }
 .settings { display: flex; flex-direction: column; gap: 8px; }
 .settings label { margin-top: 10px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }

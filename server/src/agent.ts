@@ -386,7 +386,7 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
       : text + LAB_NOTE + (opts.gok ?? '') + (opts.kitapNotu ?? '');
   const messages: ChatMessage[] = [
     { role: 'system', content: buildSystemPrompt(contextVars(device, prevDevice)) },
-    ...history.slice(-12).map(m => ({ role: m.role, content: m.text }) as ChatMessage),
+    ...history.slice(-24).map(m => ({ role: m.role, content: m.text }) as ChatMessage),
     { role: 'user', content: userContent },
   ];
   const model = opts.image ? PHOTO_MODEL : CHAT_MODEL;

@@ -13,6 +13,8 @@ import { SystemPanel } from './components/dashboard/SystemPanel';
 import { WeatherPanel } from './components/dashboard/WeatherPanel';
 import { SleepLayer, WakeChecks, WakeSettings, calibBus } from './components/Wake';
 import { ProfileSettings } from './components/Profile';
+import { Gecmis } from './components/Gecmis';
+import { type ArsivKaydi, arsivEkle, arsivOku, arsivSil, sunucuyuTazele, temizlendiIsaretle } from './lib/arsiv';
 import { addNote, getLibrary, kitapBul, patchBook, type Kitap } from './lib/library';
 import { VideoPanel, type VideoInfo } from './components/VideoPanel';
 import { MuzikPanel, type MuzikInfo, type MuzikKontrol } from './components/MuzikPanel';
@@ -160,6 +162,8 @@ const photoSrc = (url: string) => (url.startsWith('/api/') && token ? `${url}&to
 export default function App() {
   const [device, setDevice] = useState<Device>(detectDevice);
   const [messages, setMessages] = useState<StoredMessage[]>([]);
+  // Kalıcı arşiv (bu cihazda): sunucu sıfırlansa da geçmiş kalır; Geçmiş sekmesi bunu gösterir
+  const [arsiv, setArsiv] = useState<ArsivKaydi[]>(() => arsivOku());
   const [online, setOnline] = useState<Device[]>([]);
   const [connected, setConnected] = useState(false);
   const [mock, setMock] = useState(false);
@@ -774,6 +778,8 @@ export default function App() {
     getState()
       .then(s => {
         setMessages(s.messages);
+        setArsiv(arsivEkle(s.messages));
+        void sunucuyuTazele(s.messages);
         setOnline(s.online);
         setMock(s.mock);
         setBeyin(s.beyin);
@@ -871,6 +877,7 @@ export default function App() {
         case 'presence': setOnline(e.online); break;
         case 'user':
           setMessages(m => [...m, e.message]);
+          setArsiv(arsivEkle([e.message]));
           if (!mine) flash(`${DEVICE_LABEL[e.message.device]}: “${e.message.text}”`);
           break;
         case 'progress': if (mine) setTelemetry(t => [...t, e.line]); break;
@@ -908,6 +915,7 @@ export default function App() {
         }
         case 'reply': {
           setMessages(m => [...m, e.message]);
+          setArsiv(arsivEkle([e.message]));
           const r = e.message.reply;
           if (!r) break;
           setModel(brainLabel(r)); // cevap başına rozet
@@ -1004,7 +1012,7 @@ export default function App() {
           voice.serverTts = e.voice.model !== 'browser' && !mock;
           break;
         case 'dashboard': setDash(e.data); setDashTried(true); break;
-        case 'cleared': setMessages([]); setReply(null); setSceneIdx(-1); break;
+        case 'cleared': temizlendiIsaretle(); setMessages([]); setReply(null); setSceneIdx(-1); break;
         // Jarvis'in yasam_izi_tara aracı: taramayı ekranda başlat (adımları cevabın sahneleri ilerletir)
         case 'lab_cmd': if (mine && handsRef.current) setSpaceCmd(c => ({ cmd: e.cmd as SpaceCmd, n: (c?.n ?? 0) + 1 })); break;
         // Jarvis'in gokyuzu aracı: modu aç, animasyonu yeniden oynat ya da yıldızı vurgula
@@ -2029,16 +2037,12 @@ export default function App() {
             <div className="drawer-body">
               {drawer === 'detay' && (reply?.detay ? <Markdown text={reply.detay} /> : <p className="muted">Henüz detay yok.</p>)}
               {drawer === 'gecmis' && (
-                <ul className="history">
-                  {messages.length === 0 && <p className="muted">Konuşma boş.</p>}
-                  {messages.map((m, i) => (
-                    <li key={i} className={m.role}>
-                      <span className="who">{m.role === 'user' ? `sen · ${DEVICE_LABEL[m.device]}` : 'jarvis'}</span>
-                      <span className="txt">{m.text}</span>
-                      {m.reply && <button className="replay" onClick={() => { voice.unlock(); setDrawer(null); play(m.reply!); }}>▶ burada oynat</button>}
-                    </li>
-                  ))}
-                </ul>
+                <Gecmis
+                  arsiv={arsiv}
+                  sunucu={messages}
+                  onOynat={r => { voice.unlock(); setDrawer(null); play(r); }}
+                  onSil={() => { arsivSil(); setArsiv([]); flash('Geçmiş silindi'); }}
+                />
               )}
               {drawer === 'ayarlar' && (
                 <div className="settings">
@@ -2155,6 +2159,7 @@ export default function App() {
                   )}
                   {micError && calibrating && <p className="muted small">{micError}</p>}
                   <button className="danger" onClick={() => clearConversation()}>Konuşmayı temizle</button>
+                  <p className="muted small">Jarvis'in o anki konuşma hafızasını sıfırlar. Geçmiş sekmesindeki kayıtlar silinmez.</p>
                 </div>
               )}
             </div>

@@ -49,6 +49,29 @@ export function addMemory(text: string): MemoryItem | null {
   return item;
 }
 
+/** Sunucu diski sıfırlandıysa (hafıza boşsa) istemcideki yedekten notları geri yükler; dolu hafızaya dokunmaz */
+export function restoreMemory(girdi: unknown): number {
+  if (!Array.isArray(girdi) || getMemory().length) return 0;
+  const out: MemoryItem[] = [];
+  for (const g of girdi.slice(0, MAX_NOTES)) {
+    const r = (g ?? {}) as Record<string, unknown>;
+    const text = typeof r.text === 'string' ? r.text.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE) : '';
+    const t = typeof r.at === 'string' ? Date.parse(r.at) : NaN;
+    if (!text || out.some(m => m.text.toLocaleLowerCase('tr') === text.toLocaleLowerCase('tr'))) continue;
+    const id = typeof r.id === 'string' && /^[\w-]{1,16}$/.test(r.id) ? r.id : randomUUID().slice(0, 8);
+    out.push({ id, text, at: Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString() });
+  }
+  if (out.length) writeJson(MEMORY_FILE, out);
+  return out.length;
+}
+
+/** Profil hiç kaydedilmemişse (sıfırlanmış sunucu) istemcideki yedekten geri yükler */
+export function restoreProfile(text: unknown): boolean {
+  if (typeof text !== 'string' || !text.trim() || getProfile().updated_at) return false;
+  saveProfile(text);
+  return true;
+}
+
 export function removeMemory(id: string): MemoryItem | null {
   const list = getMemory();
   const hit = list.find(m => m.id === id);

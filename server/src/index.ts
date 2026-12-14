@@ -11,6 +11,7 @@ import { IMG_DIR } from './imagegen.js';
 import { CHAT_MODEL, KAYNAK, MOCK, PROVIDER, VISION_MODEL } from './routellm.js';
 import { olgunAyarla } from './olgun.js';
 import { initTelefon, telefonRouter } from './telefon.js';
+import { birlestir, temizMesajlar } from './gecmis.js';
 import { hitapDuzelt, sttVar, transcribe, STT_MODEL } from './stt.js';
 import { beyinRouter } from './beyin.js';
 import { gokNote, gokRouter, initGok, setGokRequest, type GokBaglam } from './gok.js';
@@ -23,7 +24,7 @@ import {
 } from './tts.js';
 import { knownImageUrls, type PhotoMode } from './photos.js';
 import { DEFAULT_WAKE, greetingPeriod, health, mergeWake, type WakeConfig } from './wake.js';
-import { addMemory, getMemory, getProfile, removeMemory, saveProfile } from './profile.js';
+import { addMemory, getMemory, getProfile, removeMemory, restoreMemory, restoreProfile, saveProfile } from './profile.js';
 import { markBlocked } from './youtube.js';
 import { CAMERA_ENABLED, cameraRouter, initCameras, onClientClosed } from './camera.js';
 import { control, homeState, initHome, type DeviceId, type HomeAction } from './home.js';
@@ -513,6 +514,16 @@ app.post('/api/sleep', (_req, res) => {
   console.log('[uyanış] tüm cihazlar uykuya');
   broadcast({ type: 'sleep' });
   res.json({ ok: true });
+});
+
+// Telefondaki yedekten geri yükleme: sunucu diski sıfırlanınca Jarvis son konuşmaları, notları ve profili yine bilsin
+app.post('/api/gecmis/geri-yukle', (req, res) => {
+  const { liste, eklenen } = birlestir(state.messages, temizMesajlar(req.body?.messages));
+  if (eklenen) { state.messages = liste; saveState(); }
+  const notlar = restoreMemory(req.body?.memory);
+  const profil = restoreProfile(req.body?.profile);
+  if (eklenen || notlar || profil) console.log(`[geçmiş] yedekten geri yüklendi: ${eklenen} mesaj, ${notlar} not${profil ? ', profil' : ''}`);
+  res.json({ ok: true, mesaj: eklenen, not: notlar, profil });
 });
 
 app.post('/api/clear', (_req, res) => {

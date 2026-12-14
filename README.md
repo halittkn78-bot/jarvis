@@ -724,6 +724,10 @@ Gruplar yalnızca dengeyi görmek içindir; ekranda gösterilmez. Listede olmaya
   - sunucu testleri (56): Bing News (gerçek adres, "on MSN" eki; metni okunan yayının öne alınması), takip (yeni kaynak ve yeni gelişme bir kez bildirilir, alakasız olay bildirilmez, diskte kalıcı), yer bulma (Türkçe ek, kişi adından ülke, ilk geçen yer, bulunamazsa yok), dünya basını (Google News başlık ayrıştırma, kapalı yayının atlanması, geçersiz eşleşme numaraları, birebir olmayan alıntının ve değerlendirici dilin atılması, model yoksa "model-yok", önbellek), arama eşleştirici (Türkçe ekler, kısa kelime); karşılaştırmadaki her "farklı vurgu" ve "farklı sayı" alıntısının kaynak metinde birebir bulunması, her etiketin bağlantı ve tarih taşıması, veri yoksa "doğrulanamadı", her sorunun gerçek bir boşluğa dayanması, değerlendirici dil filtresi, kümeleme, tam metin çıkarma.
 - İnternet ve model gerekmez.
 
+### Sohbet geçmişi ve hafıza (Render ücretsiz plan)
+
+Ücretsiz Render planında sunucu diski her güncellemede ve uykudan sonra sıfırlanır. Bu yüzden Android uygulaması konuşmaları telefonda da saklar: ☰ → **Geçmiş** sekmesi gün gün listeler, aranabilir. Sunucu sıfırlanırsa Jarvis uygulama açılınca son 40 mesajı, hafıza notlarını ve "Hakkımda" metnini sunucuya geri yükler. "Konuşmayı temizle" yalnızca Jarvis'in o anki hafızasını sıfırlar; geçmişi silmek için Geçmiş sekmesindeki "Geçmişi sil" kullanılır. Geçmiş uygulamanın verisinde durur: uygulama kaldırılır ya da verisi silinirse gider (güncelleme silmez).
+
 ### Kamera cihazı (Jarvis'in gözü)
 
 Eski bir iPhone Jarvis'in gözü olur. Görüntüsü bilgisayarda ve tablette canlı izlenir; "Jarvis, mutfakta ne var?" deyince Jarvis anlık bir kareye bakıp yorumlar.
