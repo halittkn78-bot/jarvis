@@ -1,0 +1,95 @@
+# Jarvis Android uygulamasını (APK) GitHub'ın kendi sunucusunda derler; bilgisayara Android Studio kurmak gerekmez.
+# Bitince APK, deponun "Releases" sayfasında "Jarvis Android (son derleme)" olarak durur: telefondan açıp indirmek yeter.
+# Elle başlatmak için: Actions → "Android APK" → "Run workflow".
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write # son derlemeyi Releases'e koymak için
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24 # Capacitor 9 için gerekli
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Bağımlılıkları kur
+        run: npm install
+
+      - name: Testler (adres doğrulama, izin yamaları)
+        run: npm test
+
+      - name: Android projesini oluştur
+        run: '[ -d android ] || npx --no-install cap add android'
+
+      - name: İkon ve açılış görsellerini üret
+        continue-on-error: true # görsel iş: olmazsa APK varsayılan ikonla yine çıkar
+        run: npx --no-install capacitor-assets generate --android
+
+      - name: Eşitle ve izinleri ekle
+        run: |
+          npx --no-install cap sync android
+          node scripts/yama.mjs
+
+      - name: Sabit debug imzasını kullan
+        # Her derlemede aynı imza: APK telefonda silmeden güncellenebilir (imza değişirse Android güncellemeyi reddeder)
+        run: |
+          mkdir -p ~/.android
+          cp imza/debug.keystore ~/.android/debug.keystore
+
+      - name: APK'yı derle
+        working-directory: mobile/android
+        run: |
+          yes | "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          ./gradlew --no-daemon assembleDebug
+
+      - name: APK'yı hazırla
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/jarvis.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jarvis-android-apk
+          path: jarvis.apk
+          if-no-files-found: error
+
+      - name: Releases sayfasına koy
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notlar.md <<'NOTLAR'
+          Telefonda bu sayfadan **jarvis.apk** dosyasını indirip aç.
+          Android "bilinmeyen kaynaklardan yükleme" izni isterse tarayıcın için ver.
+
+          İlk açılışta sunucu adresini (bilgisayardaki Jarvis'in tünel adresi) ve erişim anahtarını yaz.
+          Bu bir geliştirme (debug) imzalı derlemedir; mağaza yayını için değildir.
+          NOTLAR
+          gh release delete mobil-son --cleanup-tag --yes || true
+          gh release create mobil-son jarvis.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Jarvis Android (son derleme)" \
+            --notes-file notlar.md

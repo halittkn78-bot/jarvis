@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#04070c" />
+    <title>Jarvis</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: #04070c; color: #cfe9f2; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      main { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; max-width: 440px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 22px max(28px, env(safe-area-inset-bottom)); }
+      svg { width: 84px; height: 84px; margin: 0 auto 12px; display: block; }
+      h1 { margin: 0; text-align: center; font-size: 26px; letter-spacing: 0.32em; font-weight: 600; color: #4de1ff; }
+      .alt { margin: 4px 0 26px; text-align: center; color: #7fa3b0; font-size: 14px; }
+      label { display: block; margin-bottom: 16px; font-size: 14px; color: #9fc6d3; }
+      small { color: #6d8d99; }
+      input { display: block; width: 100%; margin-top: 6px; padding: 13px 14px; font: inherit; color: #e8f8ff; background: #0a131b; border: 1px solid #1d3442; border-radius: 10px; outline: none; }
+      input:focus { border-color: #4de1ff; }
+      button { width: 100%; padding: 14px; font: inherit; font-weight: 600; color: #04070c; background: #4de1ff; border: 0; border-radius: 10px; }
+      button.ikincil { margin-top: 10px; color: #4de1ff; background: transparent; border: 1px solid #1d3442; }
+      button[hidden] { display: none; }
+      #mesaj { min-height: 1.5em; margin: 14px 0 0; text-align: center; font-size: 14px; color: #ffb547; }
+      #mesaj.ok { color: #7fa3b0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="20" fill="none" stroke="#4de1ff" stroke-width="3" stroke-dasharray="10 4" />
+        <circle cx="32" cy="32" r="11" fill="none" stroke="#ffb547" stroke-width="2.5" />
+        <circle cx="32" cy="32" r="5" fill="#bff4ff" />
+      </svg>
+      <h1>JARVIS</h1>
+      <p class="alt">Bilgisayarındaki Jarvis'e bağlan</p>
+
+      <form id="form" autocomplete="off">
+        <label>
+          Sunucu adresi
+          <input id="adres" type="text" inputmode="url" placeholder="https://….trycloudflare.com" autocapitalize="off" autocorrect="off" spellcheck="false" />
+        </label>
+        <label>
+          Erişim anahtarı <small>(server/.env içindeki ACCESS_TOKEN; yoksa boş bırak)</small>
+          <input id="anahtar" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" />
+        </label>
+        <button type="submit" id="baglan">Bağlan</button>
+        <button type="button" id="degistir" class="ikincil" hidden>Adresi değiştir</button>
+      </form>
+      <p id="mesaj" role="status"></p>
+    </main>
+
+    <script src="adres.js"></script>
+    <script>
+      // Adres ve anahtar yalnızca bu uygulamanın kendi deposunda (WebView localStorage) saklanır.
+      var K_ADRES = 'jarvis.sunucu';
+      var K_ANAHTAR = 'jarvis.anahtar';
+      var $ = function (id) { return document.getElementById(id); };
+      var oku = function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+      var yaz = function (k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* depolama kapalıysa her açılışta yeniden yazılır */ } };
+      var bekleme = null;
+
+      function mesaj(metin, ok) { $('mesaj').textContent = metin || ''; $('mesaj').className = ok ? 'ok' : ''; }
+      function iptalEt() { if (bekleme) { clearTimeout(bekleme); bekleme = null; } $('degistir').hidden = true; mesaj(''); }
+      function git(url, anahtar) { location.href = JarvisAdres.hedef(url, anahtar); }
+
+      $('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        iptalEt();
+        var s;
+        try { s = JarvisAdres.adresiDuzelt($('adres').value); } catch (err) { mesaj(err.message); return; }
+        // README'deki tam bağlantı yapıştırıldıysa anahtar oradan alınır
+        var anahtar = $('anahtar').value.trim() || s.anahtar;
+        yaz(K_ADRES, s.url);
+        yaz(K_ANAHTAR, anahtar);
+        $('adres').value = s.url;
+        $('anahtar').value = anahtar;
+        mesaj('Bağlanıyor…', true);
+        git(s.url, anahtar);
+      });
+
+      $('degistir').addEventListener('click', function () { iptalEt(); $('adres').focus(); });
+      $('adres').addEventListener('focus', iptalEt);
+
+      var kayitli = oku(K_ADRES);
+      $('adres').value = kayitli;
+      $('anahtar').value = oku(K_ANAHTAR);
+
+      // Uygulama yeni açıldıysa kayıtlı sunucuya kendiliğinden bağlan. Geri tuşuyla buraya dönüldüyse ya da
+      // "?degistir" ile gelindiyse bağlanma: yoksa kullanıcı adresi hiç değiştiremezdi.
+      var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+      var geriGelen = nav && nav.type === 'back_forward';
+      var degistir = /[?&]degistir\b/.test(location.search);
+      if (kayitli && !geriGelen && !degistir) {
+        mesaj('Bağlanıyor… ' + kayitli, true);
+        $('degistir').hidden = false;
+        bekleme = setTimeout(function () { git(kayitli, $('anahtar').value); }, 1200);
+      }
+      // Önbellekten (geri tuşu) geri yüklenen sayfada bekleyen bağlantı iptal edilir
+      window.addEventListener('pageshow', function (e) { if (e.persisted) iptalEt(); });
+    </script>
+  </body>
+</html>

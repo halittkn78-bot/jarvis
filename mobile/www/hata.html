@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#04070c" />
+    <title>Jarvis · bağlantı yok</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: #04070c; color: #cfe9f2; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      main { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; max-width: 440px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 22px max(28px, env(safe-area-inset-bottom)); text-align: center; }
+      h1 { margin: 0 0 8px; font-size: 22px; color: #ffb547; }
+      p { margin: 0 0 14px; color: #9fc6d3; }
+      code { display: block; margin: 0 0 18px; padding: 10px 12px; word-break: break-all; color: #4de1ff; background: #0a131b; border: 1px solid #1d3442; border-radius: 10px; font-size: 14px; }
+      ul { margin: 0 0 22px; padding: 0 0 0 20px; text-align: left; color: #7fa3b0; font-size: 14px; }
+      button, a.dugme { display: block; width: 100%; padding: 14px; font: inherit; font-weight: 600; text-align: center; text-decoration: none; color: #04070c; background: #4de1ff; border: 0; border-radius: 10px; }
+      a.dugme { margin-top: 10px; color: #4de1ff; background: transparent; border: 1px solid #1d3442; }
+      #durum { min-height: 1.5em; margin: 14px 0 0; font-size: 14px; color: #6d8d99; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Jarvis'e ulaşılamıyor</h1>
+      <p>Sunucuya bağlanılamadı:</p>
+      <code id="adres">(adres kayıtlı değil)</code>
+      <ul>
+        <li>Bilgisayarda <b>npm start</b> çalışıyor mu?</li>
+        <li>Tünel (cloudflared) açık mı? Hızlı tünelin adresi her başlatmada değişir; yeni adresi girmen gerekir.</li>
+        <li>Telefonun internete bağlı mı?</li>
+      </ul>
+      <button id="dene" type="button">Yeniden dene</button>
+      <a class="dugme" href="index.html?degistir=1">Adresi değiştir</a>
+      <p id="durum" role="status"></p>
+    </main>
+
+    <script src="adres.js"></script>
+    <script>
+      var url = '';
+      var anahtar = '';
+      try { url = localStorage.getItem('jarvis.sunucu') || ''; anahtar = localStorage.getItem('jarvis.anahtar') || ''; } catch (e) { /* depolama kapalı */ }
+      if (url) document.getElementById('adres').textContent = url;
+      else document.getElementById('dene').hidden = true;
+
+      function dene() { location.href = JarvisAdres.hedef(url, anahtar); }
+      document.getElementById('dene').addEventListener('click', dene);
+
+      // Sunucu geri gelince kendiliğinden bağlan: 8 sn'de bir yoklar (yanıt içeriği okunmaz, ulaşılabilirlik yeter)
+      if (url) {
+        setInterval(function () {
+          var iptal = new AbortController();
+          setTimeout(function () { iptal.abort(); }, 5000);
+          fetch(url, { mode: 'no-cors', cache: 'no-store', signal: iptal.signal })
+            .then(function () { document.getElementById('durum').textContent = 'Sunucu geri geldi, bağlanılıyor…'; dene(); })
+            .catch(function () { /* hâlâ yok: bir sonraki yoklamada tekrar */ });
+        }, 8000);
+      }
+    </script>
+  </body>
+</html>

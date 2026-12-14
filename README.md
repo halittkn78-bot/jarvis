@@ -55,6 +55,36 @@ cloudflared tunnel --url http://localhost:8787
 
 Her cihaz kendini otomatik tanır; yanlışsa *☰ → Ayarlar → Bu cihaz* kısmından değiştir.
 
+## Android uygulaması (APK) 📱
+
+Jarvis'i telefonda gerçek bir uygulama olarak kurabilirsin. Uygulama küçük bir kabuktur: açılışta sunucu adresini sorar, sonra bilgisayarındaki Jarvis'i tam ekran açar. Arayüz sunucudan yüklendiği için telefon her zaman sunucuyla aynı sürümü gösterir. Sunucu yine bilgisayarda çalışır; uygulama tek başına çalışmaz.
+
+**Telefondan kurulum (bilgisayara Android Studio kurmadan):**
+
+1. Deponun **Actions** sekmesinde **Android APK** iş akışının tamamlandığını gör. Gerekirse *Run workflow* ile başlat (yaklaşık 10 dk).
+2. **Releases** sayfasındaki *Jarvis Android (son derleme)* altından `jarvis.apk` dosyasını indirip aç. Android, tarayıcın için "bilinmeyen kaynaklardan yükleme" izni ister.
+3. Bilgisayarda Jarvis'i ve tüneli başlat: yukarıdaki "Telefon ve tablette kullanmak" adımları (`npm start`, `cloudflared tunnel …`, `ACCESS_TOKEN`).
+4. Uygulamayı aç ve tünel adresini yaz. Tam bağlantıyı (`https://…trycloudflare.com/?token=…`) yapıştırırsan anahtar kutusu kendiliğinden dolar. Mikrofon ve kamera iznini ver.
+
+Uygulama adresi ve anahtarı hatırlar, sonraki açılışlarda kendiliğinden bağlanır. Hızlı tünelin adresi her başlatmada değiştiği için o zaman yeni adres girmen gerekir: bağlanırken **Adresi değiştir**'e dokun ya da geri tuşuna bas. Bağlantı kopunca uygulama bir hata sayfası gösterir ve sunucu geri gelince kendiliğinden yeniden bağlanır.
+
+**Bilgisayardan derlemek (isteğe bağlı):** Node.js 24+ gerekir.
+
+```bash
+npm run mobil:kur        # bir kez: mobil bağımlılıklarını kurar
+npm run mobil:android    # Android projesini oluşturur ve Android Studio'da açar (Android Studio 2026.1.4+)
+npm run mobil:ios        # yalnızca macOS: iOS projesini oluşturur ve Xcode'da açar (Xcode 27+)
+npm run test:mobil       # adres doğrulama ve izin yamalarının testleri
+```
+
+Kabuk `mobile/` klasöründedir (Capacitor 9). Mikrofon, kamera ve internet izinleri `mobile/scripts/yama.mjs` ile yerel projeye eklenir.
+
+**Bilinen sınırlar:**
+
+- Bu kabuk gerçek bir telefonda henüz denenmedi (yazıldığı ortamda Android SDK ve ağ yoktu). Adres ekranı, bağlanma mantığı, izin yamaları ve yapılandırma testlerle doğrulandı; ilk derlemede küçük düzeltmeler gerekebilir. Özellikle iki noktaya bak: uygulama yazdığın herhangi bir adrese gidebiliyor mu (`allowNavigation` kalıpları Capacitor dokümanında belgelenmemiş; olmazsa Android adresi telefonun tarayıcısında açar) ve arayüz durum çubuğunun altında kalıyor mu.
+- APK debug imzalıdır. İmza anahtarı repodadır (`mobile/imza/debug.keystore`, standart debug anahtarı gibi herkesin bildiği parolayla), böylece her derleme silmeden güncellenir. Bu kişisel kullanım içindir. Capacitor dokümanı `server.url` ve `allowNavigation` yöntemlerini üretim için önermiyor; uygulama mağazalarında yayınlamak istersen kendi imzanı ve tam bir inceleme sürecini hesaba kat.
+- iOS için derleme bir Mac gerektirir; kurulum APK gibi telefondan yapılamaz.
+
 ## Jarvis router'ı nasıl kurulur (birden fazla beyin)
 
 `route-llm` her isteği kendisi yönlendirir. Jarvis'e özel bir yönlendirici (Abacus **Custom Router**) kurarsan her istek türü senin seçtiğin modele gider ve router'ın adı API'de model adı olarak kullanılır.

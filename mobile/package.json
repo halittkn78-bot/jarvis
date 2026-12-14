@@ -1,0 +1,26 @@
+{
+  "name": "jarvis-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jarvis iOS/Android kabuğu (Capacitor): arayüzü Jarvis sunucusundan yükler",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "yama": "node scripts/yama.mjs",
+    "ios": "node scripts/platform.mjs ios",
+    "android": "node scripts/platform.mjs android",
+    "senkron": "cap sync && node scripts/yama.mjs",
+    "test": "node scripts/mobil.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0",
+    "typescript": "~6.0.2"
+  }
+}

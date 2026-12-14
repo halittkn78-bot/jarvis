@@ -11,6 +11,10 @@
     "models": "npm --prefix server run models",
     "voices": "npm --prefix server run voices",
     "el-modeli": "node scripts/el-modeli.mjs",
+    "mobil:kur": "npm --prefix mobile install",
+    "mobil:android": "npm --prefix mobile run -s android",
+    "mobil:ios": "npm --prefix mobile run -s ios",
+    "mobil:senkron": "npm --prefix mobile run -s senkron",
     "test:kitap": "server/node_modules/.bin/tsx web/src/lib/bookCommands.test.ts && server/node_modules/.bin/tsx web/src/hands/ayna.test.ts && server/node_modules/.bin/tsx server/src/kutuOturt-test.ts && npm --prefix server run -s test:kitaplik",
     "test:haber": "npm --prefix server run -s test:haber && server/node_modules/.bin/tsx web/src/hands/news/commands.test.ts && server/node_modules/.bin/tsx web/src/hands/news/gestures.test.ts",
     "test:uzay": "server/node_modules/.bin/tsx web/src/hands/space/commands.test.ts && npm run -s test:lab",
@@ -25,6 +29,7 @@
     "test:guc": "npm --prefix server run -s test:guc",
     "test:guc:birim": "npm --prefix server run -s test:guc:birim && server/node_modules/.bin/tsx web/src/lib/guc.test.ts",
     "test:atolye": "server/node_modules/.bin/tsx server/src/atolye-test.ts && server/node_modules/.bin/tsx web/src/lib/atolye.test.ts",
-    "test:ekran": "server/node_modules/.bin/tsx server/src/ekran-test.ts && server/node_modules/.bin/tsx server/src/gundem-test.ts && server/node_modules/.bin/tsx web/src/lib/ekran.test.ts && server/node_modules/.bin/tsx web/src/lib/gundem.test.ts"
+    "test:ekran": "server/node_modules/.bin/tsx server/src/ekran-test.ts && server/node_modules/.bin/tsx server/src/gundem-test.ts && server/node_modules/.bin/tsx web/src/lib/ekran.test.ts && server/node_modules/.bin/tsx web/src/lib/gundem.test.ts",
+    "test:mobil": "node mobile/scripts/mobil.test.mjs"
   }
 }
