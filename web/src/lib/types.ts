@@ -46,6 +46,8 @@ export interface StoredMessage {
   device: Device;
   at: string;
   reply?: JarvisReply;
+  /** Fotoğraflı mesajın kimliği: fotoğraf bu cihazda saklanır (lib/fotolar.ts) */
+  fid?: string;
 }
 
 export type CoreState = 'idle' | 'listening' | 'thinking' | 'speaking';

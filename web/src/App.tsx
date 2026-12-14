@@ -15,6 +15,7 @@ import { SleepLayer, WakeChecks, WakeSettings, calibBus } from './components/Wak
 import { ProfileSettings } from './components/Profile';
 import { Gecmis } from './components/Gecmis';
 import { Sohbet } from './components/Sohbet';
+import { fotoKaydet, fotolariSil, yeniFotoId } from './lib/fotolar';
 import { type ArsivKaydi, arsivEkle, arsivOku, arsivSil, sunucuyuTazele, temizlendiIsaretle } from './lib/arsiv';
 import { addNote, getLibrary, kitapBul, patchBook, type Kitap } from './lib/library';
 import { VideoPanel, type VideoInfo } from './components/VideoPanel';
@@ -1272,6 +1273,9 @@ export default function App() {
     setTelemetry([]);
     setHata(null);
     sonGonderilen.current = { text: t, image };
+    // Fotoğraf bu cihazda saklanır (sohbet balonunda gösterilir); mesaja yalnızca kimliği eklenir
+    const fotoId = image ? yeniFotoId() : undefined;
+    if (image && fotoId) void fotoKaydet(fotoId, image);
     setCore('thinking');
     setSceneIdx(-1);
     t0Ref.current = performance.now();
@@ -1279,7 +1283,7 @@ export default function App() {
       // Uzay Laboratuvarı açıksa ekrandaki durum da gider ("neden dondu?" gibi sorular için)
       const ks = sohbetRef.current;
       if (ks) ks.at = simdi();
-      await sendChat(t, device, image, handsRef.current && elMod.current === 'uzay' ? labContext() : null, ks ? { id: ks.id, ilk: sohbetIlk } : null, gokRef.current ? gokContext() : null);
+      await sendChat(t, device, image, handsRef.current && elMod.current === 'uzay' ? labContext() : null, ks ? { id: ks.id, ilk: sohbetIlk } : null, gokRef.current ? gokContext() : null, fotoId);
     } catch (e: any) {
       setCore('idle');
       setTelemetry(['hata: ' + e.message]);
@@ -2077,7 +2081,7 @@ export default function App() {
                   arsiv={arsiv}
                   sunucu={messages}
                   onOynat={r => { voice.unlock(); setDrawer(null); play(r); }}
-                  onSil={() => { arsivSil(); setArsiv([]); flash('Geçmiş silindi'); }}
+                  onSil={() => { arsivSil(); void fotolariSil(); setArsiv([]); flash('Geçmiş silindi'); }}
                 />
               )}
               {drawer === 'ayarlar' && (

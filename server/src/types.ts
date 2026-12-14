@@ -62,4 +62,6 @@ export interface StoredMessage {
   device: Device;
   at: string;
   reply?: JarvisReply;
+  /** Fotoğraflı kullanıcı mesajı: istemcinin ürettiği kimlik (fotoğrafın kendisi yalnızca istemcide tutulur) */
+  fid?: string;
 }

@@ -924,3 +924,7 @@ body.imlec-gizli, body.imlec-gizli * { cursor: none !important; }
 @media (min-width: 900px) and (min-aspect-ratio: 1/1) { .sohbet-liste { padding: 6px max(14px, calc((100% - 760px) / 2)) 10px; } }
 .balon.hata { border-color: rgba(255, 120, 100, 0.55); background: rgba(70, 20, 16, 0.6); }
 .balon.hata .balon-alt button { border-color: rgba(255, 120, 100, 0.6); color: #ffb3a6; }
+.balon-foto { display: block; max-width: 100%; max-height: 240px; border-radius: 10px; object-fit: cover; cursor: zoom-in; margin-bottom: 4px; }
+.foto-buyuk { position: fixed; inset: 0; z-index: 400; background: rgba(0, 0, 0, 0.94); display: flex; align-items: center; justify-content: center; padding: 12px; cursor: zoom-out; }
+.foto-buyuk img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.foto-buyuk button { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: rgba(6, 13, 21, 0.85); color: #fff; font-size: 18px; }

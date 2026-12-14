@@ -4,7 +4,7 @@
 import { headers } from './api';
 import type { Device, StoredMessage } from './types';
 
-export interface ArsivKaydi { role: 'user' | 'assistant'; text: string; device: Device; at: string; detay?: string }
+export interface ArsivKaydi { role: 'user' | 'assistant'; text: string; device: Device; at: string; detay?: string; fid?: string }
 
 const ANAHTAR = 'jarvis.arsiv.v1';
 const TEMIZ = 'jarvis.arsiv.temiz';
@@ -31,6 +31,7 @@ const kaydaCevir = (m: StoredMessage): ArsivKaydi => {
   const k: ArsivKaydi = { role: m.role, text: m.text, device: m.device, at: m.at };
   const d = m.reply?.detay;
   if (d) k.detay = d.slice(0, 4000);
+  if (m.fid) k.fid = m.fid;
   return k;
 };
 

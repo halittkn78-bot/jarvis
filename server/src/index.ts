@@ -565,7 +565,8 @@ app.post('/api/chat', async (req, res) => {
   }
   if (bekleyen >= 4) return res.status(429).json({ error: 'Çok fazla mesaj sırada; Jarvis yetişince tekrar deneyin' });
   bekleyen++;
-  const userMsg: StoredMessage = { role: 'user', text: image ? `📷 ${text || 'Bu ne?'}` : text, device, at: new Date().toISOString() };
+  const fid = image && typeof req.body.fotoId === 'string' && /^[\w-]{6,40}$/.test(req.body.fotoId) ? req.body.fotoId : undefined;
+  const userMsg: StoredMessage = { role: 'user', text: image ? `📷 ${text || 'Bu ne?'}` : text, device, at: new Date().toISOString(), ...(fid ? { fid } : {}) };
   // Sıra beklerken bile mesaj hemen sohbette görünür; Jarvis'in hafızasına sırası gelince girer
   const onceki = sira;
   let birak!: () => void;
