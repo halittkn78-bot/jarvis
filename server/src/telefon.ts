@@ -22,6 +22,8 @@ type Gonder = (e: object) => number;
 let gonder: Gonder = () => 0;
 /** `gonder`: olayı telefon cihazlarına yazar, kaç istemciye gittiğini döner */
 export function initTelefon(fn: Gonder) { gonder = fn; }
+/** Telefondaki Jarvis uygulamalarına doğrudan olay yollar (kamera karesi isteği gibi); kaç istemciye gittiğini döner */
+export const telefonaGonder = (e: object): number => gonder(e);
 
 interface Bekleyen { resolve: (s: string) => void; ack: boolean; ackZamani: ReturnType<typeof setTimeout>; sonZaman: ReturnType<typeof setTimeout> }
 const bekleyenler = new Map<string, Bekleyen>();

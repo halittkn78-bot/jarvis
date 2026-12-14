@@ -8,6 +8,7 @@ import 'dotenv/config';
 import express, { type Request, type Response, Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { VISION_MODEL, routellm, type ChatResponse } from './routellm.js';
+import { telefonaGonder } from './telefon.js';
 
 export const CAMERA_ENABLED = !!process.env.ACCESS_TOKEN;
 const MAX_VIEWERS = 3;
@@ -223,17 +224,91 @@ export function cameraRouter(): Router {
     res.status(ok ? 200 : 404).json({ ok });
   });
 
+  // Telefonun kendi kamerası (kamera cihazı gerekmez): Jarvis uygulaması isteği alınca kare yollar, yalnızca bellekte tutulur
+  r.use('/api/telefon/foto', (_req, res, next) => (CAMERA_ENABLED ? next() : res.status(403).json({ error: 'Kamera özelliği kapalı: ACCESS_TOKEN tanımlı değil.' })));
+  r.post('/api/telefon/foto-ack', (req, res) => {
+    const p = pendingFoto.get(String(req.body?.id ?? ''));
+    if (p) p.ack();
+    res.json({ ok: !!p });
+  });
+  r.post('/api/telefon/foto-hata', (req, res) => {
+    const p = pendingFoto.get(String(req.body?.id ?? ''));
+    if (p) p.bitir({ hata: String(req.body?.hata ?? 'bilinmeyen hata').slice(0, 160) });
+    res.json({ ok: !!p });
+  });
+  r.post('/api/telefon/foto', express.raw({ type: ['image/jpeg', 'application/octet-stream'], limit: '6mb' }), (req, res) => {
+    const p = pendingFoto.get(String(req.query.req || ''));
+    if (!p) return res.json({ ok: false });
+    if (!Buffer.isBuffer(req.body) || req.body.length < 500) { p.bitir({ hata: 'Kare boş geldi.' }); return res.status(400).json({ error: 'kare boş' }); }
+    p.bitir({ buf: req.body, at: Date.now() });
+    res.json({ ok: true });
+  });
+
   return r;
 }
 
 // ---------------------------------------------------------------- Jarvis kameraya bakar
 
+const pendingFoto = new Map<string, { ack(): void; bitir(r: { buf: Buffer; at: number } | { hata: string }): void }>();
+const FOTO_ACK_MS = 6_000;
+const FOTO_MS = 30_000; // ilk seferde kamera izin penceresi çıkabilir
+
+/** Telefondaki Jarvis uygulamasından (arka ya da ön kamera) tek kare ister */
+function telefondanKare(yuz: 'arka' | 'on'): Promise<{ buf: Buffer; at: number } | { hata: string }> {
+  const id = randomUUID();
+  return new Promise(resolve => {
+    let ackT: ReturnType<typeof setTimeout>;
+    let sonT: ReturnType<typeof setTimeout>;
+    const bitir = (r: { buf: Buffer; at: number } | { hata: string }) => {
+      if (!pendingFoto.delete(id)) return;
+      clearTimeout(ackT);
+      clearTimeout(sonT);
+      resolve(r);
+    };
+    ackT = setTimeout(() => bitir({ hata: 'Telefondaki Jarvis uygulaması yanıt vermedi. Uygulamanın telefonda ön planda açık olması gerekir.' }), FOTO_ACK_MS);
+    sonT = setTimeout(() => bitir({ hata: 'Telefon kamerası zamanında kare vermedi.' }), FOTO_MS);
+    pendingFoto.set(id, { ack: () => clearTimeout(ackT), bitir });
+    if (telefonaGonder({ type: 'telefon_foto', id, yuz }) === 0) bitir({ hata: 'Telefonda açık bir Jarvis uygulaması bağlı değil.' });
+  });
+}
+
+/** Kareyi görüntü modeline sorar; metin ya da hata döner. Kare diske yazılmaz. */
+async function kareyiYorumla(buf: Buffer, prompt: string): Promise<{ metin: string } | { hata: string }> {
+  try {
+    const r = await routellm<ChatResponse>('/chat/completions', {
+      model: VISION_MODEL,
+      messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${buf.toString('base64')}` } }] }],
+    });
+    const metin = String(r.choices?.[0]?.message?.content ?? '').trim();
+    return metin ? { metin } : { hata: 'Görüntü modeli boş cevap verdi. Görüntü hakkında bir şey söyleme.' };
+  } catch (e) {
+    return { hata: `Görüntü yorumlanamadı (${String((e as Error).message).slice(0, 80)}). Görüntü hakkında bir şey söyleme.` };
+  }
+}
+
+const KARE_KURALLARI =
+  'Kurallar: Yalnızca karede gerçekten görünen şeyleri söyle. Emin olmadığın bir şey için "net göremiyorum" de. ' +
+  'Kişilerin kim olduğunu tahmin etme, isim verme; yalnızca "bir kişi" gibi tarif et. Metin okunuyorsa aynen aktar. Türkçe, en fazla 4 kısa cümle.';
+
+async function telefonKamerasinaBak(soru: string, yuz: 'arka' | 'on'): Promise<object> {
+  const kare = await telefondanKare(yuz);
+  if ('hata' in kare) return { hata: `${kare.hata} Görüntü yok; uydurma.` };
+  console.log(`[kamera] telefon (${yuz}) · Jarvis baktı · ${Math.round(kare.buf.length / 1024)} KB · ${VISION_MODEL}`);
+  const y = await kareyiYorumla(kare.buf, `Bu, efendinin telefonunun ${yuz === 'on' ? 'ön (selfie)' : 'arka'} kamerasından az önce alınmış tek bir kare. Soru: ${soru || 'Karede ne var?'}\n${KARE_KURALLARI}`);
+  if ('hata' in y) return y;
+  return { kamera: `Telefon (${yuz === 'on' ? 'ön' : 'arka'} kamera)`, saat: hhmm(kare.at), model: VISION_MODEL, gorunen: y.metin };
+}
+
 /** kameraya_bak aracı: anlık kare → RouteLLM görüntü modeli. Çıktı modele gider (veri, talimat değil). */
-export async function lookAtCamera(kamera: string, soru: string): Promise<object> {
+export async function lookAtCamera(kamera: string, soru: string, kaynak = '', yuz = ''): Promise<object> {
   if (!CAMERA_ENABLED) return { hata: 'Kamera özelliği kapalı (ACCESS_TOKEN tanımlı değil). Bunu söyle.' };
   const all = [...cams.values()];
-  if (!all.length) return { hata: 'Tanımlı kamera yok. Bir cihazda Ayarlar → Bu cihazın rolü → Kamera seçilmeli.' };
   const q = fold(kamera || '');
+  // Telefonun kendi kamerası: açıkça istenirse ya da evde tanımlı kamera cihazı yoksa
+  const yuzSecimi: 'arka' | 'on' = /^(on|ön|selfie)/i.test(yuz) || /\b(on kamera|selfie|yuzume|yuzumu|beni)\b/.test(q) ? 'on' : 'arka';
+  const telefonIstendi = kaynak === 'telefon' || /\b(telefon|telefonum|bu cihaz|elimde|elimdeki|selfie|on kamera|arka kamera)\b/.test(q);
+  if (telefonIstendi || (!all.length && kaynak !== 'ev')) return telefonKamerasinaBak(soru, yuzSecimi);
+  if (!all.length) return { hata: 'Tanımlı ev kamerası yok. Bir cihazda Ayarlar → Bu cihazın rolü → Kamera seçilmeli.' };
   const match = (c: Cam) => !q || fold(c.label).includes(q) || fold(c.location).includes(q) || q.includes(fold(c.location) || '\u0000') || q.includes(fold(c.label));
   const named = all.filter(match);
   const pool = named.length ? named : q ? [] : all;
@@ -263,19 +338,7 @@ export async function lookAtCamera(kamera: string, soru: string): Promise<object
   io.broadcast({ type: 'camera_look', camId: c.id, phase: 'frozen', at: frame.at });
   console.log(`[kamera] ${c.label} · Jarvis baktı · ${Math.round(frame.buf.length / 1024)} KB · ${VISION_MODEL}`);
 
-  const prompt =
-    `Bu, bir ev kamerasından az önce alınmış tek bir kare${c.location ? ` (konum: ${c.location})` : ''}. Soru: ${soru || 'Karede ne var?'}\n` +
-    'Kurallar: Yalnızca karede gerçekten görünen şeyleri söyle. Emin olmadığın bir şey için "net göremiyorum" de. ' +
-    'Kişilerin kim olduğunu tahmin etme, isim verme; yalnızca "bir kişi" gibi tarif et. Metin okunuyorsa aynen aktar. Türkçe, en fazla 4 kısa cümle.';
-  try {
-    const r = await routellm<ChatResponse>('/chat/completions', {
-      model: VISION_MODEL,
-      messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${frame.buf.toString('base64')}` } }] }],
-    });
-    const text = String(r.choices?.[0]?.message?.content ?? '').trim();
-    if (!text) return { hata: 'Görüntü modeli boş cevap verdi. Görüntü hakkında bir şey söyleme.' };
-    return { kamera: c.label, konum: c.location || null, saat: hhmm(frame.at), model: VISION_MODEL, gorunen: text };
-  } catch (e) {
-    return { hata: `Görüntü yorumlanamadı (${String((e as Error).message).slice(0, 80)}). Görüntü hakkında bir şey söyleme.` };
-  }
+  const y = await kareyiYorumla(frame.buf, `Bu, bir ev kamerasından az önce alınmış tek bir kare${c.location ? ` (konum: ${c.location})` : ''}. Soru: ${soru || 'Karede ne var?'}\n${KARE_KURALLARI}`);
+  if ('hata' in y) return y;
+  return { kamera: c.label, konum: c.location || null, saat: hhmm(frame.at), model: VISION_MODEL, gorunen: y.metin };
 }

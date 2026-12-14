@@ -112,11 +112,13 @@ export const TOOLS = [
     type: 'function',
     function: {
       name: 'kameraya_bak',
-      description: "Evdeki kamera cihazından (Jarvis'in gözü) anlık bir kare alır ve görüntü modeline sorar. 'Mutfakta ne var', 'kahve makinesinin önünde fincan var mı', 'kapıya bak' gibi isteklerde kullanılır. Telefonun KAMERA UYGULAMASINI açmak, fotoğraf/video çekmek ya da telefon ekranını görmek için KULLANMA; onlar için `telefon` aracı var.",
+      description: "Bir kameradan anlık bir kare alır ve görüntü modeline sorar. İki kaynak var: 'telefon' = efendinin elindeki bu telefonun kamerası (arka ya da ön); 'ev' = evdeki sabit kamera cihazı (Jarvis'in gözü). 'Bak', 'ne görüyorsun', 'şuna bak', 'bunu oku', 'bu ne', 'selfie', 'elimdeki şey ne' → kaynak telefon. 'Mutfakta ne var', 'kapıya bak' → kaynak ev. Evde tanımlı kamera yoksa telefon kullanılır. Telefonun KAMERA UYGULAMASINI açmak ya da fotoğraf çektirmek için KULLANMA; onlar için `telefon` aracı var.",
       parameters: {
         type: 'object',
         properties: {
-          kamera: { type: 'string', description: 'Kamera etiketi ya da konumu (ör. "CAM-01", "mutfak"). Belirtilmediyse boş bırak.' },
+          kaynak: { type: 'string', enum: ['telefon', 'ev'], description: "telefon: bu telefonun kamerası. ev: sabit kamera cihazı. Belirsizse boş bırak." },
+          yuz: { type: 'string', enum: ['arka', 'on'], description: "Yalnızca kaynak telefon iken: arka (varsayılan) ya da on (selfie). Efendi kendini göstermek istiyorsa on." },
+          kamera: { type: 'string', description: 'Yalnızca ev kamerası için: kamera etiketi ya da konumu (ör. "CAM-01", "mutfak"). Belirtilmediyse boş bırak.' },
           soru: { type: 'string', description: 'Karede neye bakılacağı, kullanıcının sorusu' },
         },
         required: ['soru'],
@@ -474,8 +476,8 @@ export async function runTool(name: string, rawArgs: string, progress: ToolProgr
     return JSON.stringify(r);
   }
   if (name === 'kameraya_bak') {
-    progress(`kameraya bakılıyor${args.kamera ? `: ${args.kamera}` : ''}`);
-    const r: any = await lookAtCamera(String(args.kamera ?? ''), String(args.soru ?? ''));
+    progress(`kameraya bakılıyor${args.kaynak === 'telefon' ? ': telefon' : args.kamera ? `: ${args.kamera}` : ''}`);
+    const r: any = await lookAtCamera(String(args.kamera ?? ''), String(args.soru ?? ''), String(args.kaynak ?? ''), String(args.yuz ?? ''));
     progress(r.hata ? 'kamera: görüntü yok' : `${r.kamera} karesi yorumlandı`);
     return JSON.stringify(r);
   }

@@ -126,6 +126,55 @@ export function telefonOlayi(e: { id: string; eylem: string; args?: Record<strin
   catch (err) { void telefonPost('/api/telefon/sonuc', { id: e.id, ok: false, sonuc: `Köprü hatası: ${String((err as Error)?.message ?? err)}` }); }
 }
 
+// ---- Telefonun kendi kamerası: Jarvis "bak" deyince tek kare alınır, yalnızca o an gönderilir (kayıt ya da önizleme yok)
+const fotoGorulen = new Set<string>();
+const uyku = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+function kameraHatasi(err: unknown): string {
+  const ad = String((err as { name?: string })?.name ?? '');
+  if (ad === 'NotAllowedError' || ad === 'SecurityError') return 'Kamera izni verilmedi. Telefon Ayarlar → Uygulamalar → Jarvis → İzinler → Kamera açılmalı.';
+  if (ad === 'NotFoundError' || ad === 'OverconstrainedError') return 'Telefonda bu kamera bulunamadı.';
+  if (ad === 'NotReadableError' || ad === 'AbortError') return 'Kamera şu an başka bir yerde kullanılıyor.';
+  return `Kamera açılamadı (${String((err as Error)?.message ?? err).slice(0, 80)}).`;
+}
+/** Sunucudan gelen "telefon kamerasından kare al" isteği. Yalnızca Android uygulaması yanıtlar; true: bu cihaz üstlendi. */
+export function fotoOlayi(e: { id: string; yuz?: string }): boolean {
+  if (typeof window === 'undefined' || !window.JarvisTelefon || fotoGorulen.has(e.id)) return false;
+  fotoGorulen.add(e.id);
+  setTimeout(() => fotoGorulen.delete(e.id), 180_000);
+  void telefonPost('/api/telefon/foto-ack', { id: e.id });
+  void (async () => {
+    let akis: MediaStream | null = null;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Bu ekranda kamera erişimi yok');
+      akis = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: e.yuz === 'on' ? 'user' : 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false,
+      });
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.srcObject = akis;
+      await Promise.race([v.play(), uyku(5000).then(() => { throw new Error('kamera görüntü vermedi'); })]);
+      for (let i = 0; i < 30 && !v.videoWidth; i++) await uyku(100);
+      if (!v.videoWidth) throw new Error('kamera görüntü vermedi');
+      await uyku(900); // otomatik pozlama otursun
+      const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * k);
+      c.height = Math.round(v.videoHeight * k);
+      c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+      const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.8));
+      if (!blob || blob.size < 500) throw new Error('kare alınamadı');
+      await fetch(`/api/telefon/foto?req=${encodeURIComponent(e.id)}`, { method: 'POST', headers: { ...headers(), 'Content-Type': 'image/jpeg' }, body: blob });
+    } catch (err) {
+      void telefonPost('/api/telefon/foto-hata', { id: e.id, hata: kameraHatasi(err) });
+    } finally {
+      akis?.getTracks().forEach(t => t.stop());
+    }
+  })();
+  return true;
+}
+
 const OLGUN_ANAHTARI = 'jarvis.olgun';
 /**
  * Olgun konular modu tercihi bu cihazda da saklanır: ücretsiz sunucunun dosyaları uykuya dalıp uyanınca sıfırlanabilir,

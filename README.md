@@ -728,6 +728,8 @@ Gruplar yalnızca dengeyi görmek içindir; ekranda gösterilmez. Listede olmaya
 
 Eski bir iPhone Jarvis'in gözü olur. Görüntüsü bilgisayarda ve tablette canlı izlenir; "Jarvis, mutfakta ne var?" deyince Jarvis anlık bir kareye bakıp yorumlar.
 
+**Android uygulamasında ayrı cihaz gerekmez.** Evde tanımlı kamera yoksa Jarvis telefonun kendi kamerasına bakar: "Jarvis, şuna bak, bu ne?" (arka kamera), "selfie" ya da "beni gör" (ön kamera). Kamera yalnızca o an açılır, tek kare alınır, görüntü modeline gider ve hiçbir yere kaydedilmez. İlk seferde Android kamera izni sorar. Jarvis uygulaması telefonda ön planda açık olmalıdır.
+
 **Önce: erişim anahtarı.** Kamera görüntü taşıdığı için `server/.env` dosyasında `ACCESS_TOKEN` yoksa özelliğin tamamı kapalıdır; bütün kamera uç noktaları 403 döner. Uzun ve rastgele bir değer yazın. Ardından her cihazda Jarvis'i bir kez `https://…/?token=DEĞER` adresiyle açın; token o cihazda saklanır.
 
 **iPhone kurulumu (iPhone 11, Safari):**

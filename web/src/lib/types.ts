@@ -69,6 +69,7 @@ export type ServerEvent =
   | { type: 'handoff'; from: Device | null; to: Device; toClient: string }
   | { type: 'beyin' }
   | { type: 'telefon'; id: string; eylem: string; args?: Record<string, unknown> }
+  | { type: 'telefon_foto'; id: string; yuz?: 'arka' | 'on' }
   | { type: 'settings'; photoMode: 'haber' | 'video'; voice: VoiceSel; sfx: boolean; olgun?: boolean; wake: WakeConfig; ui: UiMode }
   | { type: 'attention'; ms: number; by: Device }
   | { type: 'attention_end' }
